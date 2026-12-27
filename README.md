@@ -31,11 +31,11 @@ python3 -m http.server -d docs 8000   # then open http://localhost:8000
 **On the command line** (Node 20 or newer, no dependencies):
 
 ```sh
-npx github:epiphany/quantum-preflight repo owner/name    # a whole GitHub repository
-npx github:epiphany/quantum-preflight repo .             # the folder you are in
+npx github:epiphany/quantum-preflight#v0.5.0 repo owner/name    # a whole GitHub repository
+npx github:epiphany/quantum-preflight#v0.5.0 repo .             # the folder you are in
 npx github:epiphany/quantum-preflight#v0.5.0 site example.com
-npx github:epiphany/quantum-preflight ssh host.example.com
-npx github:epiphany/quantum-preflight file server.crt ~/.ssh/id_ed25519.pub
+npx github:epiphany/quantum-preflight#v0.5.0 ssh host.example.com
+npx github:epiphany/quantum-preflight#v0.5.0 file server.crt ~/.ssh/id_ed25519.pub
 npx github:epiphany/quantum-preflight#v0.5.0 site example.com --strict   # fail a CI job on confirmed problems
 ```
 
