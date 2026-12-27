@@ -268,3 +268,21 @@ test('database, install and agent risks, without flagging the safe forms', () =>
   assert.equal(t('.github/workflows/x.yml', 'permissions: write-all').length, 1);
   assert.equal(t('run.sh', 'agent --yolo').length, 1);
 });
+
+test('damage is only claimed when the bytes prove it', () => {
+  const pem = (buf) => `-----BEGIN PUBLIC KEY-----\n${buf.toString('base64')}\n-----END PUBLIC KEY-----`;
+  const good = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'spki', format: 'der' });
+  const titles = (text) => analyze(text).findings.map((f) => f.title).join('; ');
+  assert.doesNotMatch(titles(pem(good)), /Damaged|Not checked/);
+  const cut = analyze(pem(good.subarray(0, 100))).findings[0];
+  assert.match(cut.title, /^Damaged/);
+  assert.match(cut.detail, /Confirmed: .*Why it matters/);
+  assert.match(titles(pem(Buffer.from('this is only a placeholder'))), /^Not checked/);
+
+  const field = (b) => Buffer.concat([Buffer.from([0, 0, 0, b.length]), b]);
+  const ssh = Buffer.concat([field(Buffer.from('ssh-ed25519')), field(Buffer.alloc(32, 7))]);
+  const line = (buf) => `ssh-ed25519 ${buf.toString('base64')}`;
+  assert.doesNotMatch(titles(line(ssh)), /Damaged|Not checked/);
+  assert.match(titles(line(ssh.subarray(0, 30))), /Damaged SSH key/);
+  assert.equal(analyze('ssh-rsa AAAAB3NzaC1yc2E... user@host').findings.length, 0);
+});

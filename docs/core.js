@@ -4,7 +4,7 @@ import { IGNORE_MARK, pieces } from './security.js';
 
 export const PQ_GROUPS = { 0x11ec: 'X25519MLKEM768', 0x11eb: 'SecP256r1MLKEM768', 0x11ed: 'SecP384r1MLKEM1024', 0x0201: 'MLKEM768', 0x0202: 'MLKEM1024' };
 
-const RANK = { private: 4, broken: 3, vulnerable: 2, safe: 1, info: 0 };
+const RANK = { private: 5, broken: 4, warning: 3, vulnerable: 2, safe: 1, info: 0 };
 
 const finding = (status, title, detail, fix = '') => ({ status, title, detail, fix });
 
@@ -63,6 +63,63 @@ function bitLength(bytes) {
   while (i < bytes.length && bytes[i] === 0) i++;
   if (i === bytes.length) return 0;
   return (bytes.length - i - 1) * 8 + bytes[i].toString(2).length;
+}
+
+// ---------- proof of damage ----------
+
+// A key or certificate is only called damaged when its own length fields cannot be satisfied.
+// Any other reading failure is reported as "not checked", which may be this tool's limit.
+const RISK = 'Why it matters: software that loads it will fail. That can cause an outage, and if the program carries on without checking certificates or without encryption, someone on the network could read or change the data.';
+const FIX_DAMAGED = 'Replace it with a fresh copy from its source, and make sure the program stops when loading fails. An intentionally broken test file can stay.';
+
+const damaged = (what, proof, where) => ({
+  ...finding('warning', `Damaged ${what}`, `${where}Confirmed: ${proof} ${RISK}`, FIX_DAMAGED), confidence: 'high', area: 'security',
+});
+const unchecked = (what, where) => finding('info', `Not checked: ${what}`,
+  `${where}This tool could not read it. That does not show it is damaged: it may be a placeholder or a format the tool does not support.`);
+
+// Returns why the DER cannot be complete, or null when that cannot be proved.
+function derProof(buf) {
+  if (buf[0] !== 0x30) return null;
+  const spans = [[0, buf.length, true]];
+  while (spans.length) {
+    let [at, end, top] = spans.pop();
+    while (at < end) {
+      if (at + 2 > end) return 'a field is cut off before its length.';
+      const tag = buf[at];
+      let len = buf[at + 1];
+      let start = at + 2;
+      // Encodings this walk does not handle prove nothing either way.
+      if ((tag & 0x1f) === 0x1f || len === 0x80) return null;
+      if (len & 0x80) {
+        const n = len & 0x7f;
+        if (n > 4) return null;
+        if (start + n > end) return 'a length field is cut off.';
+        len = 0;
+        for (let i = 0; i < n; i++) len = len * 256 + buf[start++];
+      }
+      if (start + len > end) return `a field says it holds ${len} bytes but only ${end - start} are there.`;
+      if (tag & 0x20) spans.push([start, start + len, false]);
+      if (top) break;
+      at = start + len;
+    }
+  }
+  return null;
+}
+
+// Fields in each SSH public key type: the type name plus its values.
+const SSH_FIELDS = { 'ssh-rsa': 3, 'ssh-dss': 5, 'ssh-ed25519': 2 };
+
+function sshProof(type, blob) {
+  const fields = [];
+  for (let at = 0; at < blob.length;) {
+    const len = at + 4 <= blob.length ? ((blob[at] << 24) | (blob[at + 1] << 16) | (blob[at + 2] << 8) | blob[at + 3]) >>> 0 : Infinity;
+    if (at + 4 + len > blob.length) return { proof: 'the key data ends in the middle of a field.', fields };
+    fields.push(blob.subarray(at + 4, at + 4 + len));
+    at += 4 + len;
+  }
+  const needed = SSH_FIELDS[type] ?? 3;
+  return { proof: fields.length < needed ? `it has ${fields.length} of the ${needed} parts this key type needs.` : null, fields };
 }
 
 // ---------- keys and certificates ----------
@@ -337,9 +394,11 @@ export function analyze(input, options = {}) {
   }
 
   let certificates = 0;
-  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+\/=\s]*)-----END \1-----/g, (block, type, body) => {
+  const lineOf = (source, at) => `Line ${source.slice(0, at).split('\n').length}. `;
+  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+\/=\s]*)-----END \1-----/g, (block, type, body, offset, source) => {
+    let der;
     try {
-      const der = fromBase64(body);
+      der = fromBase64(body);
       if (type === 'CERTIFICATE') {
         findings.push(...analyzeCertificate(der, { ...options, label: `Certificate ${++certificates}` }));
       } else if (type === 'PUBLIC KEY') {
@@ -350,18 +409,27 @@ export function analyze(input, options = {}) {
         findings.push(finding('info', `Not supported yet: ${type}`, 'Try a certificate or a public key.'));
       }
     } catch {
-      findings.push(finding('info', `Could not read a ${type} block`, 'It looks damaged or incomplete.'));
+      const what = `${type} block`;
+      const proof = der && ['CERTIFICATE', 'PUBLIC KEY', 'RSA PUBLIC KEY'].includes(type) ? derProof(der) : null;
+      findings.push(proof ? damaged(what, proof, lineOf(source, offset)) : unchecked(what, lineOf(source, offset)));
     }
     return block.replace(/[^\n]/g, '');
   });
 
-  text = text.split('\n').map((line) => {
+  text = text.split('\n').map((line, i) => {
     const m = SSH_KEY.exec(line);
     if (!m) return line;
+    const where = `Line ${i + 1}. `;
+    // "AAAAB3Nza..." is a shortened example, not a key.
+    if (/^(?:\.\.|…)/.test(line.slice(m.index + m[0].length))) return '';
     try {
-      findings.push(sshFinding(m[1], m[2]));
+      const { proof, fields } = sshProof(m[1], fromBase64(m[2]));
+      const named = fields.length && String.fromCharCode(...fields[0]) === m[1];
+      if (!named) findings.push(unchecked('SSH key', where));
+      else if (proof) findings.push(damaged('SSH key', proof, where));
+      else findings.push(sshFinding(m[1], m[2]));
     } catch {
-      findings.push(finding('info', 'Could not read an SSH key', 'It looks damaged or incomplete.'));
+      findings.push(unchecked('SSH key', where));
     }
     return '';
   }).join('\n');
@@ -376,6 +444,7 @@ export function verdict(findings) {
   if (has('private')) return 'Stop: that was a private key';
   if (has('broken')) return 'Needs attention now';
   if (has('vulnerable')) return 'Not quantum-safe yet';
+  if (has('warning')) return 'Security warnings to review';
   if (has('safe')) return 'Post-quantum protection found';
   return 'Nothing recognised. That does not prove it is safe';
 }
