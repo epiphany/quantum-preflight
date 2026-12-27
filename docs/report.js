@@ -45,6 +45,16 @@ export function scanFile(file, text, ignored = false) {
   return out;
 }
 
+// Only what must never be stored: keys, tokens and passwords. Much faster than a full scan.
+export function storedSecrets(file, text) {
+  const test = TEST.test(file);
+  const out = /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----/.test(text) ? [storedKey(file, test)] : [];
+  for (const f of securityFindings(file, text, '', { codeRules: false })) {
+    if (f.secret) out.push({ file, test, ...f, confidence: test ? 'low' : f.confidence });
+  }
+  return out;
+}
+
 // Findings for one key file of a repository, from readKeyFile.
 export function scanKeyFile(file, found, ignored = false) {
   const test = TEST.test(file);

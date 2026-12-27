@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { analyze, decodeText } from '../docs/core.js';
 import { LOCK_FILE, POLICIES, checkLock, formatLock, makeLock, parseLock, toCbom } from '../docs/lock.js';
 import { counts, summarise } from '../docs/report.js';
+import { REVOKED_FILE, scanHistoryOf } from '../src/history.js';
 import { openKeyFile } from '../src/keyfile.js';
 import { lockSigner, signLock } from '../src/signature.js';
 import { checkSsh } from '../src/ssh.js';
@@ -24,6 +25,7 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
   quantum-preflight sign [folder] --key ~/.ssh/id_ed25519   (approve it as a person)
   quantum-preflight cbom owner/name        (CycloneDX cryptography inventory, or a folder: quantum-preflight cbom .)
 
+  quantum-preflight history owner/name     (secrets in every past version, or a folder: quantum-preflight history .)
   quantum-preflight repo owner/name        (a GitHub repository, or a folder: quantum-preflight repo .)
   quantum-preflight site example.com [more.example.org:8443]
   quantum-preflight ssh host.example.com[:22]
@@ -94,6 +96,26 @@ function lockState(folder, report, values) {
   return { ...result, signer, summary };
 }
 
+function history(target, values) {
+  const report = scanHistoryOf(target);
+  const solid = report.findings.filter(counts);
+  if (values.json) {
+    console.log(JSON.stringify({ passed: !solid.length, ...report }, null, 2));
+    return solid.length ? 1 : 0;
+  }
+  for (const f of report.findings) {
+    const where = f.current ? 'still in the latest version' : 'deleted, but still in the history';
+    console.log(`  ${clean(f.file)}: ${clean(f.title)}${counts(f) ? '' : ' (test code)'}`);
+    console.log(`      ${where}${f.commit ? `, added ${f.date} in ${f.commit}` : ''}\n      ID ${f.id}`);
+  }
+  if (solid.length) {
+    console.log(`\nReplace each secret first. Removing it from the history does not help anyone who already has a copy.\nOnce it is useless, add its ID and a note to ${REVOKED_FILE}.`);
+  }
+  const places = new Set(solid.map((f) => f.id)).size;
+  console.log(`\nHistory: ${solid.length ? `STOPPED, secrets in ${places} file ${places === 1 ? 'version' : 'versions'}` : 'PASSED'} (${report.versions} file versions read, ${report.tooLarge} over 1 MB skipped, ${report.accepted} marked as revoked)`);
+  return solid.length ? 1 : 0;
+}
+
 function writeLock(folder, values) {
   const path = join(folder, LOCK_FILE);
   const old = existsSync(path) ? parseLock(readFileSync(path, 'utf8')) : null;
@@ -141,6 +163,7 @@ async function main() {
     console.log(`Signed. Commit ${clean(path)} and ${clean(path)}.sig together.`);
     return 0;
   }
+  if (!values.help && command === 'history') return history(targets[0] ?? '.', values);
   if (!values.help && command === 'cbom') {
     const report = scanRepository(targets[0] ?? '.', { useIgnores: !values['no-ignore'] });
     console.log(JSON.stringify(toCbom(report, { name: basename(resolve(targets[0] ?? '.')), version: version() }), null, 2));

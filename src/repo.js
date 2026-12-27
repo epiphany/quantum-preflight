@@ -66,20 +66,25 @@ export function scanDirectory(root, { useIgnores = true } = {}) {
   return { ...stats, ...summarise(findings) };
 }
 
+// Turns owner/name or a GitHub link into the address to clone. Nothing else is accepted.
+export function cloneAddress(target) {
+  const match = GITHUB.exec(target);
+  if (!match || match[2] === '.' || match[2] === '..') throw new Error('not a folder or a GitHub repository (owner/name)');
+  return `https://github.com/${match[1]}/${match[2]}.git`;
+}
+
 export function scanRepository(target, options) {
   try {
     if (statSync(target).isDirectory()) return { target, ...scanDirectory(target, options) };
   } catch {
     // Not a local folder: treat it as a GitHub address below.
   }
-  const match = GITHUB.exec(target);
-  if (!match || match[2] === '.' || match[2] === '..') throw new Error('not a folder or a GitHub repository (owner/name)');
+  const url = cloneAddress(target);
   const dir = mkdtempSync(join(tmpdir(), 'quantum-preflight-'));
   try {
-    execFileSync('git', ['-c', 'core.symlinks=false', 'clone', '--depth', '1', '--quiet', '--',
-      `https://github.com/${match[1]}/${match[2]}.git`, dir],
+    execFileSync('git', ['-c', 'core.symlinks=false', 'clone', '--depth', '1', '--quiet', '--', url, dir],
     { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-    return { target: `github.com/${match[1]}/${match[2]}`, ...scanDirectory(dir, options) };
+    return { target: url.slice(8, -4), ...scanDirectory(dir, options) };
   } catch (error) {
     if (error.stderr) throw new Error(`could not download it: ${String(error.stderr).trim()}`);
     throw error;

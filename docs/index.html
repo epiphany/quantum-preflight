@@ -190,6 +190,16 @@
       <p>See whether your own server offers post-quantum key exchange.</p>
       <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 site example.com</code></pre>
     </div>
+    <div>
+      <h3>Read the past</h3>
+      <p>Someone deleted that key in March. It’s still in there. This reads every version git kept and names the commit.</p>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 history .</code></pre>
+    </div>
+    <div>
+      <h3>Stop a push</h3>
+      <p>Installs a git hook, so the check runs on your machine before anything leaves it.</p>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 install-hook</code></pre>
+    </div>
   </div>
 </section>
 

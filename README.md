@@ -65,6 +65,22 @@ This is only as strong as what surrounds it:
 - Use a key that needs a touch (`ssh-keygen -t ed25519-sk`) or a passphrase. An agent running as you can use any key you can use without one.
 - Someone who can change `crypto.signers` or the workflow can switch the check off. Require review of both, for example with a `CODEOWNERS` file, and make the job a required check.
 
+### Past versions
+
+A key deleted last year is still in the repository. `history` reads every version of every file git holds:
+
+```sh
+npx --yes github:epiphany/quantum-preflight#v0.6.0 history .          # or owner/name
+```
+
+It stops on any secret or openable private key and names the commit that added it. Replace the secret first; rewriting history does not reach copies people already have. Once it is useless, put its ID and a note in `crypto.revoked`:
+
+```
+3b18e512dba79e4c8300dd08aeb37f8e728b8dad Revoked in AWS on 2027-01-04
+```
+
+In GitHub Actions the checkout needs `fetch-depth: 0`. A partial clone is refused, not half checked.
+
 ### Inventory
 
 ```sh
@@ -78,6 +94,7 @@ This writes a cryptography bill of materials in CycloneDX 1.6, with every file a
 | | Web page | Command line |
 |---|---|---|
 | Whole GitHub repository | Public ones | Yes, and local folders |
+| Secrets in past versions | | Yes |
 | Certificates and public keys | Yes | Yes |
 | Binary key files: `.der`, `.cer`, `.p12`, `.pfx`, `.jks` | Yes | Yes |
 | SSH public keys | Yes | Yes |
@@ -118,7 +135,7 @@ npx github:epiphany/quantum-preflight#v0.6.0 site example.com --strict   # fail 
     sarif: 'true'     # Security tab; the job needs: security-events: write
 ```
 
-The repository scan reads the latest version only, not history. It skips dependency and build folders, files over 1 MB and binary files other than keys and certificates. In documentation and lock files it reports only private keys.
+The repository scan reads the latest version only. Use [`history`](#past-versions) for the rest. It skips dependency and build folders, files over 1 MB and binary files other than keys and certificates. In documentation and lock files it reports only private keys.
 
 Only check servers you run or are allowed to test.
 

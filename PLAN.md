@@ -35,9 +35,9 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 |---|---|---|---|
 | 0.1 First release | Dec 2026 | Web check, repository scan, site check, file check, GitHub Action, tests | Code public, tests passing |
 | 0.2 Accuracy | Dec 2026 | Fewer false alarms, grades, SSH check, repository scan on the web, Security-tab results | Code public, tests passing |
-| 0.6 Lockfile | Dec 2026 | `crypto.lock`, signatures, binary key files, CycloneDX export | Code public, tests passing |
+| 0.6 Lockfile | Dec 2026 | `crypto.lock`, signatures, binary key files, history scan, CycloneDX export | Code public, tests passing |
 | 0.7 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
-| 0.8 Coverage | Apr 2027 | History scan, lock format published as a specification | Used in 5 outside repositories |
+| 0.8 Specification | Apr 2027 | Lock format published as a specification | Used in 5 outside repositories |
 | 1.0 Trust | Sep 2027 | Outside review of the findings, accessibility audit | Review published |
 
 ## Earning recognition
