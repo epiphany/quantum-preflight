@@ -172,6 +172,7 @@ test('text saved as UTF-16 cannot hide a private key', () => {
 test('every published command installs this version', () => {
   const read = (name) => readFileSync(join(import.meta.dirname, '..', name), 'utf8');
   const { version } = JSON.parse(read('package.json'));
+  assert.ok(read('CHANGELOG.md').includes(`\n## ${version}\n`), 'the release workflow takes its notes from here');
   assert.ok(read('docs/app.js').includes(`const VERSION = '${version}'`));
   assert.ok(read('docs/index.html').includes(`Quantum Preflight ${version}.`));
   for (const name of ['README.md', 'docs/index.html', 'src/gate.js']) {
