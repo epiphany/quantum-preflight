@@ -94,7 +94,7 @@ Every package with an exact version is looked up at [OSV.dev](https://osv.dev), 
 
 Post-quantum libraries are checked like the rest. Using the right algorithm does not help when the library leaks the key: `pqc_kyber` does, through the time it takes to divide.
 
-If the lookup fails, the check fails. Packages listed without an exact version are named, not passed over, so commit your lockfile.
+If the lookup fails, the check fails. Behind a company proxy, set `NODE_USE_ENV_PROXY=1` so that Node.js uses it. Packages listed without an exact version are named, not passed over, so commit your lockfile.
 
 **When there is no fix yet**, accept the flaw in `crypto.lock` for up to a year. This does not work for malicious packages:
 
