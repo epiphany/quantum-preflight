@@ -73,6 +73,35 @@ test('examples match the software and the rulebook, and the Node.js one runs', a
   }
 });
 
+test('weak settings are found, and strengthening is advice that does not lower the grade', () => {
+  const titles = (file, text) => scanFile(file, text).filter((f) => f.status !== 'vulnerable').map((f) => `${f.status} ${f.title}`).join();
+  for (const [file, text] of [['a.js', "generateKeyPairSync('rsa', { modulusLength: 1024 })"], ['a.go', 'rsa.GenerateKey(rand.Reader, 1024)'], ['a.py', 'rsa.generate_private_key(public_exponent=65537, key_size=1024)'], ['a.py', 'RSA.generate(1024)'], ['a.sh', 'openssl req -x509 -newkey rsa:1024 -out c.pem'], ['a.sh', 'openssl genrsa -out k.pem 1024']]) {
+    assert.match(titles(file, text), /broken New RSA keys under 2048/, text);
+    assert.match(titles(file, text.replace('1024', '2048')), /^info New RSA keys under 3072 bits$/, text);
+    assert.equal(titles(file, text.replace('1024', '4096')), '', text);
+  }
+  assert.match(titles('A.java', 'Cipher.getInstance("AES");'), /warning Encryption in ECB mode/);
+  assert.match(titles('A.java', 'Cipher.getInstance("RSA/ECB/PKCS1Padding");'), /^warning RSA encryption with the old/);
+  assert.equal(titles('A.java', 'Cipher.getInstance("AES/GCM/NoPadding"); Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");'), '');
+  assert.equal(titles('a.py', 'key.sign(data, padding.PKCS1v15(), hashes.SHA256())'), '');
+  const report = scanDirectory(project({ 'a.js': "createCipheriv('aes-128-gcm', k, iv)" }));
+  assert.equal(report.grade, null);
+  assert.equal(state(assess(report, { now }), 'HARDEN'), undefined);
+  assert.equal(state(assess(report, { now, rule: 'cnsa-2.0' }), 'HARDEN'), 'todo');
+});
+
+test('tests fit what was found', () => {
+  const find = (files, id) => assess(scanDirectory(project(files)), { now }).actions.find((a) => a.id === id);
+  const web = find({ 'nginx.conf': 'ssl_ecdh_curve X25519;' }, 'EXCHANGE');
+  assert.match(web.tests.join(), /offers only X25519MLKEM768 connects/);
+  assert.doesNotMatch(web.tests.join(), /SSH/);
+  const ssh = find({ sshd_config: 'KexAlgorithms curve25519-sha256' }, 'EXCHANGE');
+  assert.match(ssh.tests.join(), /^SSH: backups/);
+  assert.ok(ssh.rollback.length);
+  assert.match(find({ 'a.js': "generateKeyPairSync('rsa')" }, 'SIGNATURE').tests.join(), /3,309 bytes/);
+  assert.match(find({ 'package.json': '{"dependencies":{"jsonwebtoken":"9.0.0"}}' }, 'SUPPLIERS').how.join(), /jsonwebtoken/);
+});
+
 test('advice for certificates does not send a public website to ML-DSA', () => {
   const report = { findings: [{ file: 'tls/site.pem', area: 'crypto', status: 'vulnerable', confidence: 'high', title: 'Certificate 1 key. RSA 2048-bit: a large quantum computer could break this' }] };
   assert.match(assess(report, { now }).actions.find((a) => a.id === 'SIGNATURE').how.join(), /Browsers do not accept/);

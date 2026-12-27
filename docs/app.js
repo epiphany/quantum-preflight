@@ -1,7 +1,7 @@
 import { analyze, decodeText } from './core.js';
 import { POLICIES, deadline, formatLock, makeLock, toCbom } from './lock.js';
 import { openKeyFile } from './keyfile.js';
-import { assess } from './plan.js';
+import { CREDIT, assess } from './plan.js';
 import { summarise } from './report.js';
 import { RULEBOOKS } from './rules.js';
 import { scanGitHub } from './github.js';
@@ -9,7 +9,7 @@ import { scanGitHub } from './github.js';
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 
@@ -33,6 +33,8 @@ function stepBody(action) {
   if (action.where.length) out.push(element('h5', 'Where'), plainList([...action.where.slice(0, PLACES), ...(action.where.length > PLACES ? [`and ${action.where.length - PLACES} more, listed below`] : [])]));
   if (action.how.length) out.push(element('h5', 'What to change'), plainList(action.how));
   for (const { name, code } of action.examples) out.push(element('h5', `Example for ${name}`), codeBox(code));
+  if (action.tests.length) out.push(element('h5', 'Test before you rely on it'), plainList(action.tests));
+  if (action.rollback.length) out.push(element('h5', 'When to go back'), plainList(action.rollback));
   if (action.proof) out.push(element('h5', 'How to prove it worked'), element('p', action.proof));
   if (action.commands.length) out.push(codeBox(action.commands.join('\n')));
   return out;
@@ -68,7 +70,11 @@ function steps(report, file) {
     const link = element('a', 'Work out your date');
     link.href = '#dates';
     dates.append(link);
-    box.replaceChildren(element('h3', 'What to do, in order'), label, list, unseen, dates);
+    const credit = element('p', `${CREDIT.text} `, 'small');
+    const source = element('a', 'PQC Migration Kit');
+    source.href = CREDIT.url;
+    credit.append(source);
+    box.replaceChildren(element('h3', 'What to do, in order'), label, list, unseen, dates, ...(todo.some((a) => a.tests.length) ? [credit] : []));
   };
   draw('nist');
   return box;

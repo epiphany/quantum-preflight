@@ -2,6 +2,16 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.12.0
+
+**Tests that match what was found, and stronger settings for now.**
+
+- Each change in the plan now lists the tests to run before you rely on it, and when to go back. They fit your software: TLS, SSH, certificates or signatures.
+- A new step points out keys worth making stronger while the move takes place, such as RSA 2048 and P-256. It is advice, and does not lower the grade.
+- New checks: RSA keys made with fewer than 2048 bits stop a release. RSA encryption with PKCS #1 v1.5 padding, and encryption in ECB mode, are warnings.
+- The supplier step names the cryptography libraries your project lists.
+- The tests are adapted from the PQC Migration Kit by Anshu Gupta, CC BY 4.0.
+
 ## 0.11.0
 
 **The website now shows the way out, not only the problems.**

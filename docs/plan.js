@@ -1,7 +1,7 @@
 // Shared by the command line and the web page. Compares a scan with a rulebook and works out what is left to do, how, by when, and what would prove it.
 // It never says "compliant": a scan sees code, and the rules also cover servers, suppliers and people.
 import { counts } from './report.js';
-import { deadline, useName, usesOf } from './lock.js';
+import { deadline, librariesOf, useName, usesOf } from './lock.js';
 import { RULEBOOKS, accepts } from './rules.js';
 
 const day = (date) => date.toISOString().slice(0, 10);
@@ -76,6 +76,55 @@ export function proofs(kind, files, rule) {
   return [...new Set([...guidesFor(files)].map((g) => g.prove?.(targets(rule).exchange)).filter(Boolean))];
 }
 
+// What to test before relying on the change, and when to go back. Adapted, shortened and reworded from the
+// PQC Test and Validation Plan by Anshu Gupta (CC BY 4.0). The limits are starting values from that plan, not a standard.
+export const CREDIT = { text: 'Tests and limits adapted from the PQC Test and Validation Plan by Anshu Gupta, CC BY 4.0. The limits are starting values, not a standard.', url: 'https://github.com/anshug/pqc-migration-kit' };
+export function checks(kind, files, rule) {
+  const names = new Set([...guidesFor(files)].map((g) => g.name));
+  const has = (name) => names.has(name);
+  const { exchange: group, signature: dsa } = targets(rule);
+  const tests = [];
+  if (kind === 'exchange') {
+    const ssh = has('OpenSSH');
+    if (names.size > Number(ssh) || !names.size) tests.push(
+      `A client that offers only ${group} connects.`,
+      `Clients on their normal settings choose ${group} by themselves. A server can support it and still pick the old one.`,
+      `A client that offers only ${classical(group)} gets what you decided beforehand, a refusal or a counted fallback. Test it with: openssl s_client -connect example.com:443 -tls1_3 -groups ${classical(group)} </dev/null`,
+      'A resumed connection uses the new exchange too.',
+      'It works through every firewall, load balancer and proxy on the way. The first message is larger, and some devices drop it.',
+      'Your logs show which exchange each connection used. Without that, a quiet fallback looks like success.');
+    if (ssh) tests.push('SSH: backups, file transfers and scripts still finish. They often use older SSH libraries than people do.', 'SSH: emergency access still works from outside the usual network. Keep one session open while you change the settings.');
+    return { tests, rollback: ['Go back if an important group of clients cannot connect for 5 minutes, or failed connections rise by half a percentage point.', 'Do not go back only because some clients still use the old exchange. That takes protection from everyone. Find those clients instead.', 'Go back for the smallest group you can, and remember that what is sent meanwhile can be recorded.'] };
+  }
+  const certificates = has('Certificates and key files');
+  if (certificates) tests.push('Every client you support accepts the new chain, including older phones and devices.', 'Issue, renew and revoke all work without a person.', 'Every app and partner that pins a certificate or key has the new one installed, not only published.');
+  if (names.size > Number(certificates) || !names.size) tests.push(
+    'Everything that checks the signature accepts it: each service, tool, partner and device.',
+    'A changed file, an unsigned one and one signed with an unknown key are all refused.',
+    `The signature fits wherever it is stored or sent. ${dsa} needs ${rule.level > 3 ? '4,627' : '3,309'} bytes, so check headers, cookies, database columns and device memory.`,
+    'The oldest device you support accepts it, before the old key is retired.',
+    'After the switch, a signature made only with the old key is refused.');
+  return { tests, rollback: ['Stop if anything important refuses the new signature. Find out why before you send another.', 'Keep the old key and certificate valid until the last client has moved.'] };
+}
+
+// Weak choices worth raising now, for systems that cannot go post-quantum at once.
+function hardening(findings, rule) {
+  const how = new Set();
+  const where = [];
+  for (const f of findings) {
+    if (!f.file || f.test || f.confidence === 'low') continue;
+    const bits = Number(/\bRSA (\d{4})-bit/.exec(f.title)?.[1]);
+    const rsa = f.harden === 'rsa' || (bits >= 2048 && bits < 3072);
+    const curve = /curve P-256\b/.test(f.title);
+    if (!rsa && !curve && !(f.harden === 'aes' && rule.strong)) continue;
+    where.push({ file: f.file, use: useName(f.title) });
+    if (rsa) how.add('RSA under 3072 bits: use RSA 3072 or P-384 for new keys. NIST still accepts 2048 bits, so this is a precaution.');
+    if (curve) how.add('P-256: use P-384 at the next renewal. NIST still accepts P-256, so this is a precaution. If a public certificate depends on a P-256 authority, that has a deadline: browsers stop trusting it on March 15, 2027, and Windows on February 23, 2027.');
+    if (f.harden === 'aes') how.add('AES-128: this rulebook asks for AES-256.');
+  }
+  return { where, how: [...how] };
+}
+
 export function guidance(kind, files, rule) {
   const strong = rule.level > 3;
   const { exchange: group, signature: dsa } = targets(rule);
@@ -111,18 +160,21 @@ export function assess(report, { rule: id = 'nist', high = true, lock = null, se
   const policy = { ...(high ? rule.high : rule.rest), secretForYears: years };
   const uses = usesOf(report.findings);
   const actions = [];
-  const add = (action) => actions.push({ where: [], how: [], examples: [], commands: [], proof: '', due: '', ...action });
+  const add = (action) => actions.push({ where: [], how: [], examples: [], commands: [], tests: [], rollback: [], proof: '', due: '', ...action });
   const places = (list) => [...new Set(list.map((u) => `${u.file}: ${useName(u.use ?? u.title)}`))];
 
   const broken = report.findings.filter((f) => f.status === 'broken' && counts(f) && (all || f.area === 'crypto' || f.secret));
   if (broken.length) add({ id: 'BROKEN', state: 'overdue', due: today, title: 'Fix what is unsafe today', where: places(broken), how: [...new Set(broken.map((f) => f.fix).filter(Boolean))], proof: '"quantum-preflight check" passes.' });
+
+  const weak = hardening(report.findings, rule);
+  if (weak.how.length) add({ id: 'HARDEN', state: 'todo', title: 'Strengthen what has to stay for now', where: places(weak.where), how: [...weak.how, 'None of this is quantum-safe. If you can go straight to a post-quantum algorithm, do that and skip this step.'], proof: 'New keys show the larger size, and nothing still makes the old one.' });
 
   for (const [kind, title] of [['exchange', 'Replace classical key exchange'], ['signature', 'Replace classical signatures and keys']]) {
     const found = uses.filter((u) => u.kind === kind);
     const due = deadline(kind, policy);
     if (!found.length) { add({ id: kind.toUpperCase(), state: 'clear', title: `${title}: none found in the code` }); continue; }
     add({ id: kind.toUpperCase(), state: due < today ? 'overdue' : 'todo', due, title, where: places(found), how: guidance(kind, [...new Set(found.map((u) => u.file))], rule),
-      examples: examples(kind, found.map((u) => u.file), rule), commands: proofs(kind, found.map((u) => u.file), rule),
+      examples: examples(kind, found.map((u) => u.file), rule), commands: proofs(kind, found.map((u) => u.file), rule), ...checks(kind, found.map((u) => u.file), rule),
       proof: kind === 'exchange' ? 'A live connection that uses the new exchange, and this scan finding none of the old.' : 'The new signature verified by every client you support, and this scan finding none of the old.',
       why: kind === 'exchange' && years ? `Your data must stay secret for ${years} ${years === 1 ? 'year' : 'years'}, so this comes that much earlier than ${policy.exchangeBy}.` : '' });
   }
@@ -143,7 +195,11 @@ export function assess(report, { rule: id = 'nist', high = true, lock = null, se
   add(lock ? { id: 'RECORD', state: 'clear', title: 'A record of what is left: crypto.lock' } : { id: 'RECORD', state: 'todo', title: 'Keep a record of what is left', how: ['Run "quantum-preflight lock --secret-for 10", with the years your data must stay secret, and commit crypto.lock.'], proof: 'crypto.lock in the repository, with a reason for each entry.' });
   if (years === null) add({ id: 'LIFETIME', state: 'todo', title: 'Decide how long your data must stay secret', how: ['It moves the key-exchange date more than anything else. Set it with --secret-for.'], proof: 'The number of years, and who decided it.' });
   add(gate ? { id: 'GATE', state: 'clear', title: 'New classical cryptography is stopped in the pipeline' } : { id: 'GATE', state: 'todo', title: 'Stop new classical cryptography from arriving', how: ['Run "quantum-preflight check" in your pipeline and make it a required check.'], proof: 'The pipeline file, and a test change being refused.' });
-  for (const item of BEYOND(rule)) add({ state: 'confirm', ...item });
+  const libraries = librariesOf(report.findings);
+  for (const item of BEYOND(rule)) {
+    const how = item.id === 'SUPPLIERS' && libraries.length ? [...item.how, `Your project also lists ${libraries.length === 1 ? 'this cryptography library' : 'these cryptography libraries'}: ${libraries.slice(0, 12).join(', ')}${libraries.length > 12 ? ` and ${libraries.length - 12} more` : ''}. For each, find the first version with ML-KEM and ML-DSA, whether it is on by default, and who maintains it.`] : item.how;
+    add({ state: 'confirm', ...item, how });
+  }
 
   const milestones = rule.milestones.map(([date, text]) => ({ date, text, past: date < today }));
   return { rule: id, name: rule.name, who: rule.who, note: rule.note ?? '', high, policy, milestones, actions };

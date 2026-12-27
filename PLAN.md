@@ -46,8 +46,9 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 | 0.9 Compliance | Dec 2026 | Rulebooks, a plan with owners and evidence, whole-repository scans on the web | Code public, tests passing |
 | 0.10 Setup | Dec 2026 | One command adds the check to a deployment | Code public, tests passing |
 | 0.11 Steps | Dec 2026 | The website shows how to migrate, with tested examples | Code public, tests passing |
-| 0.12 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
-| 0.13 Specification | Apr 2027 | Lock and seal formats published as a specification | Used in 5 outside repositories |
+| 0.12 Tests | Dec 2026 | Matched tests, rollback advice and hardening in the plan | Code public, tests passing |
+| 0.13 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
+| 0.14 Specification | Apr 2027 | Lock and seal formats published as a specification | Used in 5 outside repositories |
 | 1.0 Trust | Sep 2027 | Outside review of the findings, accessibility audit | Review published |
 
 ## Earning recognition

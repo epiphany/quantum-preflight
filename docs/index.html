@@ -259,13 +259,13 @@ before release</b></code></pre>
     </div>
     <div class="commands">
       <h3>Add it to your deployment, with Node 22 or newer</h3>
-      <pre class="terminal" tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.11.0 setup</code></pre>
+      <pre class="terminal" tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.12.0 setup</code></pre>
       <p>It finds your GitHub or GitLab pipeline and your deploy script, and puts the check in front. For CircleCI, Azure, Bitbucket, Jenkins and Docker it prints the lines to add.</p>
       <h3>Or run it once</h3>
-      <pre class="terminal" tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.11.0 check .</code></pre>
+      <pre class="terminal" tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.12.0 check .</code></pre>
       <h3>Or add the GitHub Action yourself</h3>
       <pre class="terminal" tabindex="0"><code>- uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@v0.11.0
+- uses: epiphany/quantum-preflight@v0.12.0
   with:
     fail-on: broken
     advisories: true</code></pre>
@@ -279,7 +279,7 @@ before release</b></code></pre>
   <div class="wrap">
     <div>
       <p class="brand"><svg class="mark" viewBox="84 20 38 29" aria-hidden="true"><path class="o" d="M84 40.4l8.4 8.3h11.8l1-1-3.7-3.7h-7.2l-5.5-5.6v-7.8l5.5-5.6h7.9l5.6 5.6v7.1l1.3 1.4 3.4-3.4v-7.1l-8.3-8.4H92.4L84 28.6z"/><path class="c" d="M109.2 48.7l12.6-12.6-3.4-3.4-9.2 9.3-7.8-7.7-3.3 3.4z"/></svg>Quantum Preflight</p>
-      <p>Open-source checks for post-quantum readiness and release safety. MIT license. Quantum Preflight 0.11.0.</p>
+      <p>Open-source checks for post-quantum readiness and release safety. MIT license. Quantum Preflight 0.12.0.</p>
     </div>
     <div><h2>Product</h2><a href="#coverage">Coverage</a><a href="#comply">Compliance</a><a href="#policy">Release policy</a><a href="#seal">The seal</a><a href="#reporting">Reporting</a></div>
     <div><h2>Project</h2><a href="https://github.com/epiphany/quantum-preflight">GitHub</a><a href="https://github.com/epiphany/quantum-preflight/blob/main/KNOWLEDGE.md">Sources behind the advice</a><a href="https://github.com/epiphany/quantum-preflight/blob/main/SECURITY.md">Report a security problem</a></div>

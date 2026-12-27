@@ -21,7 +21,7 @@ export function gradeProblem(grade, least) {
   return grade && grade > least ? [{ status: 'broken', confidence: 'high', area: 'grade', file: 'This project', title: `Grade ${grade}, and ${least} is needed`, detail: 'The grade follows the most serious confirmed finding.', fix: 'See every finding with: quantum-preflight repo .' }] : [];
 }
 
-export const RUN = 'npx --yes github:epiphany/quantum-preflight#v0.11.0';
+export const RUN = 'npx --yes github:epiphany/quantum-preflight#v0.12.0';
 
 export function installHook(cwd = '.') {
   const hooks = resolve(cwd, execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());

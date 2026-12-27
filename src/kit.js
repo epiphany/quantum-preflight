@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { counts } from '../docs/report.js';
 import { deadline, useName, usesOf } from '../docs/lock.js';
 import { RULEBOOKS, accepts } from '../docs/rules.js';
-import { guidance } from '../docs/plan.js';
+import { CREDIT, guidance } from '../docs/plan.js';
 
 const YEAR = 365.25 * 86_400_000;
 const day = (date) => date.toISOString().slice(0, 10);
@@ -107,11 +107,11 @@ export function inventoryRows(report, { policy, rule = RULEBOOKS.nist, lock = nu
 // ---------- the plan ----------
 
 export const ACTIONS = {
-  columns: ['ID', 'State', 'Action', 'Due', 'How', 'Proof', 'Where', 'Owner', 'Progress', 'Evidence', 'Notes'],
+  columns: ['ID', 'State', 'Action', 'Due', 'How', 'Tests', 'Go back when', 'Proof', 'Where', 'Owner', 'Progress', 'Evidence', 'Notes'],
   people: ['Owner', 'Progress', 'Evidence', 'Notes'],
 };
 const STATES = { overdue: 'Do now', todo: 'To do', confirm: 'Confirm', clear: 'Clear' };
-export const actionRows = (result) => result.actions.map((a) => ({ ID: a.id, State: STATES[a.state], Action: a.title, Due: a.due, How: a.how?.join('\n'), Proof: a.proof, Where: a.where?.join('\n') }));
+export const actionRows = (result) => result.actions.map((a) => ({ ID: a.id, State: STATES[a.state], Action: a.title, Due: a.due, How: a.how?.join('\n'), Tests: a.tests?.join('\n'), 'Go back when': a.rollback?.join('\n'), Proof: a.proof, Where: a.where?.join('\n') }));
 
 const MARK = '<!-- Written by quantum-preflight comply. Changes to this file are lost the next time it runs. -->';
 // File names come from the scanned code, so nothing in them may turn into formatting or a link.
@@ -122,7 +122,8 @@ export function toMarkdown(result, rows, { target, today }) {
   const { actions } = result;
   const block = (a) => [`### ${plain(a.title)}`, '', ...(a.due ? [`**${a.state === 'overdue' ? 'Do now' : 'By'}${a.state === 'overdue' && a.due < today ? `: this was due ${a.due}` : a.state === 'overdue' ? '' : ` ${a.due}`}.** ${plain(a.why ?? '')}`.trim(), ''] : []),
     ...(a.how ?? []).map((h) => `- ${plain(h)}`),
-    ...(a.examples ?? []).flatMap((e) => ['', `${plain(e.name)}:`, '', ...e.code.split('\n').map((l) => `    ${l}`)]), ...(a.proof ? ['', `Proof: ${plain(a.proof)}`] : []), ...(a.commands?.length ? ['', ...a.commands.map((c) => `    ${c}`)] : []),
+    ...(a.examples ?? []).flatMap((e) => ['', `${plain(e.name)}:`, '', ...e.code.split('\n').map((l) => `    ${l}`)]), ...(a.tests?.length ? ['', 'Test before you rely on it:', '', ...a.tests.map((t) => `- [ ] ${plain(t)}`)] : []),
+    ...(a.rollback?.length ? ['', 'When to go back:', '', ...a.rollback.map((t) => `- ${plain(t)}`)] : []), ...(a.proof ? ['', `Proof: ${plain(a.proof)}`] : []), ...(a.commands?.length ? ['', ...a.commands.map((c) => `    ${c}`)] : []),
     ...(a.where?.length ? ['', 'Where:', '', ...a.where.slice(0, SHOWN).map((w) => `- ${plain(w)}`), ...(a.where.length > SHOWN ? [`- and ${a.where.length - SHOWN} more in inventory.csv`] : [])] : []), ''];
   const group = (title, states, intro) => {
     const list = actions.filter((a) => states.includes(a.state));
@@ -138,6 +139,7 @@ export function toMarkdown(result, rows, { target, today }) {
     ...(clear.length ? ['## Already clear', '', ...clear.map((a) => `- ${plain(a.title)}`), ''] : []),
     '## Files', '', '- `actions.csv`: these actions, with room for an owner, progress and evidence.', '- `inventory.csv`: every use found, in the order to move them.', '',
     'Fill in the last columns in any spreadsheet program and save as CSV. They are kept when you run the command again.', '',
+    `${plain(CREDIT.text)} ${CREDIT.url}`, '',
     'This is a planning aid, not legal advice or a certificate.'].join('\n')}\n`;
 }
 

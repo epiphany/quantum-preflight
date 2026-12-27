@@ -442,13 +442,25 @@ const RULES = [
     mention: /\bECDHE?\b|\bX25519\b|\bX448\b|\bcurve25519(?:-sha256)?\b|\bDHE\b|\bDiffie[- ]?Hellman\b/i },
 ];
 
+// Settings that make an algorithm weaker than it has to be. Only real use counts, never a name on its own.
+const newRsa = (bits) => new RegExp(`(?:\\bmodulusLength\\s*:\\s*|\\brsa\\.GenerateKey\\([^)]*,\\s*|\\brsa\\.generate_private_key\\((?:[^)]*[,=]\\s*)?|\\bRSA\\.(?:generate|Create)\\(\\s*|\\bRsaPrivateKey::new\\([^)]*,\\s*|-newkey\\s+rsa:|\\bgenrsa\\b.*\\s)(?:${bits})\\b`);
+const STRENGTH = [
+  { status: 'broken', title: 'New RSA keys under 2048 bits', usage: newRsa('512|768|1024|1536'), fix: 'Use RSA 3072 or P-384 at least, and plan the move to ML-DSA (FIPS 204).' },
+  { status: 'warning', title: 'RSA encryption with the old PKCS #1 v1.5 padding', fix: 'Use OAEP padding, or a hybrid with ML-KEM. Servers that decrypt this padding have leaked messages again and again.',
+    usage: /\brsa\.(?:En|De)cryptPKCS1v15|\bCipher\.getInstance\(\s*"RSA\/(?:ECB|None)\/PKCS1Padding"|\bRSAEncryptionPadding\.Pkcs1\b|\bfrom\s+Crypto(?:dome)?\.Cipher\s+import\s+[^#]*\bPKCS1_v1_5\b|\b(?:en|de)crypt\([^#]*\bPKCS1v15\(\)/ },
+  { status: 'warning', title: 'Encryption in ECB mode', fix: 'Use AES-256 in GCM mode. ECB gives equal blocks equal output, so patterns in the data stay visible.',
+    usage: /['"]aes-?(?:128|192|256)-ecb['"]|\bCipher\.getInstance\(\s*"AES(?:\/ECB\/\w+)?"|\bAES\.MODE_ECB\b|\bmodes\.ECB\(|\bCipherMode\.ECB\b/i },
+  { status: 'info', harden: 'rsa', title: 'New RSA keys under 3072 bits', usage: newRsa('2048'), fix: 'Accepted today, but it is the weakest size that still is. Until you can use ML-DSA, make new keys RSA 3072 or P-384.' },
+  { status: 'info', harden: 'aes', title: 'AES with a 128-bit key', usage: /['"]aes-?128-(?:gcm|ccm|ctr|cbc)['"]|\bmodes?\.AES_?128/i, fix: 'Not broken by quantum computers. Use AES-256 in new systems, and wherever CNSA 2.0 applies.' },
+];
+
 export { IGNORE_MARK };
 
 function scanText(text, filename) {
   const hits = new Map();
-  const add = (status, title, fix, confidence, line, name) => {
+  const add = (status, title, fix, confidence, line, name, harden) => {
     const key = `${title}|${confidence}`;
-    const hit = hits.get(key) ?? { status, title, fix, confidence, lines: new Set(), names: new Set() };
+    const hit = hits.get(key) ?? { status, title, fix, confidence, harden, lines: new Set(), names: new Set() };
     hit.lines.add(line);
     if (name) hit.names.add(name);
     hits.set(key, hit);
@@ -460,6 +472,7 @@ function scanText(text, filename) {
   });
   function scanLine(raw, i) {
     let line = raw;
+    for (const rule of STRENGTH) if (rule.usage.test(raw)) add(rule.status, rule.title, rule.fix, 'high', i + 1, undefined, rule.harden);
     for (const [pattern, title] of SAFE_RULES) {
       line = line.replace(pattern, (name) => { add('safe', title, '', 'high', i + 1, name); return ' '; });
     }
@@ -480,11 +493,11 @@ function scanText(text, filename) {
       else if (rule.mention.test(line)) add(rule.status, rule.title, rule.fix, 'low', i + 1);
     }
   }
-  return [...hits.values()].map(({ status, title, fix, confidence, lines, names }) => {
+  return [...hits.values()].map(({ status, title, fix, confidence, harden, lines, names }) => {
     const list = [...lines];
     const where = `Line${list.length > 1 ? 's' : ''} ${list.slice(0, 10).join(', ')}${list.length > 10 ? ' and more' : ''}.`;
     const note = confidence === 'low' ? ' Only the name appears here, so check whether it is really used.' : '';
-    return { ...finding(status, title, where + note, fix), confidence, lines: list, ...(names.size ? { names: [...names].slice(0, 20) } : {}) };
+    return { ...finding(status, title, where + note, fix), confidence, lines: list, ...(harden ? { harden } : {}), ...(names.size ? { names: [...names].slice(0, 20) } : {}) };
   });
 }
 

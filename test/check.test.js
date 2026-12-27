@@ -143,15 +143,15 @@ test('comments are not findings, strings and code still are', () => {
 });
 
 test('real use is told apart from a mere name', () => {
-  for (const [code, file, title] of [
+  for (const [code, file, ...titles] of [
     ["generateKeyPairSync('rsa', {})", 'a.js', 'RSA'],
-    ['key = rsa.generate_private_key(65537, 2048)', 'a.py', 'RSA'],
-    ['openssl req -newkey rsa:2048', 'a.sh', 'RSA'],
+    ['key = rsa.generate_private_key(65537, 2048)', 'a.py', 'RSA', 'New RSA keys under 3072 bits'],
+    ['openssl req -newkey rsa:2048', 'a.sh', 'RSA', 'New RSA keys under 3072 bits'],
     ['ssh-keygen -t ed25519', 'a.sh', 'Elliptic-curve signatures or keys'],
     ['k, _ := ecdsa.GenerateKey(c, r)', 'a.go', 'Elliptic-curve signatures or keys'],
     ['KeyAgreement.getInstance("ECDH");', 'A.java', 'Classical key exchange'],
     ['h = hashlib.sha1(data)', 'a.py', 'Outdated algorithm'],
-  ]) assert.deepEqual(found(code, file), [`${title}:high`], code);
+  ]) assert.deepEqual(found(code, file).sort(), titles.map((t) => `${t}:high`).sort(), code);
   assert.deepEqual(found('const label = 1; let rsa;', 'a.js'), ['RSA:low']);
 });
 
