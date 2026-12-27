@@ -79,6 +79,8 @@ test('nothing is overwritten that this tool did not write or cannot read', () =>
     assert.equal(readFileSync(join(dir, folder, file), 'utf8'), before);
   }
   assert.equal(cli(dir, '--for', 'constructor').status, 2);
-  assert.equal(cli(dir, '--strict').status, 1);
+  const strict = cli(dir, '--strict');
+  assert.equal(strict.status, 1);
+  assert.doesNotMatch(strict.stdout, /by $/m);
   assert.equal(toCsv(['ID'], []), 'ID\n');
 });

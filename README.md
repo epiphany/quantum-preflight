@@ -7,9 +7,9 @@
 A large enough quantum computer could break RSA and elliptic-curve cryptography, which protect most websites, logins and software updates. No one knows when that will happen, but data copied today can be stored and opened later. NIST deprecates those algorithms after 2030 and disallows them after 2035, and on December 3, 2026 it [said a more aggressive timeline is coming](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security).
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 lock --secret-for 10   # writes crypto.lock
-npx --yes github:epiphany/quantum-preflight#v0.9.0 check .                # exit 1 stops the release
-npx --yes github:epiphany/quantum-preflight#v0.9.0 seal .                 # ties the result to this exact code
+npx --yes github:epiphany/quantum-preflight#v0.9.1 lock --secret-for 10   # writes crypto.lock
+npx --yes github:epiphany/quantum-preflight#v0.9.1 check .                # exit 1 stops the release
+npx --yes github:epiphany/quantum-preflight#v0.9.1 seal .                 # ties the result to this exact code
 ```
 
 ## crypto.lock
@@ -59,7 +59,7 @@ Ed25519 is itself quantum-vulnerable, so the list gets its own entry in the lock
 Then, after reading the change:
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 sign --key ~/.ssh/id_ed25519   # writes crypto.lock.sig
+npx --yes github:epiphany/quantum-preflight#v0.9.1 sign --key ~/.ssh/id_ed25519   # writes crypto.lock.sig
 ```
 
 This is only as strong as what surrounds it:
@@ -78,7 +78,7 @@ A library on the list can do RSA, elliptic-curve or Diffie-Hellman cryptography.
 ## Compliance
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 comply . --for cnsa-2.0 --secret-for 10 --out pqc-plan
+npx --yes github:epiphany/quantum-preflight#v0.9.1 comply . --for cnsa-2.0 --secret-for 10 --out pqc-plan
 ```
 
 This compares your code with a rulebook and lists what is left to do, how to do it for the software you use, by when, and what would prove it.
@@ -110,8 +110,8 @@ The idea of a plan with owners and evidence draws on the [PQC Migration Kit](htt
 ## Known flaws
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 audit .               # only the packages; or owner/name
-npx --yes github:epiphany/quantum-preflight#v0.9.0 check . --advisories  # as part of the check
+npx --yes github:epiphany/quantum-preflight#v0.9.1 audit .               # only the packages; or owner/name
+npx --yes github:epiphany/quantum-preflight#v0.9.1 check . --advisories  # as part of the check
 ```
 
 Every package with an exact version is looked up at [OSV.dev](https://osv.dev), which collects the advisories of GitHub, PyPI, Go, Rust and others. **This sends package names and versions there**, private ones included, so it only happens when you ask for it or make a seal. No code, file name or project name is sent.
@@ -139,8 +139,8 @@ If the lookup fails, the check fails. Behind a company proxy, set `NODE_USE_ENV_
 ## The seal
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 seal .      # runs the check with known flaws; writes preflight.seal if it passes
-npx --yes github:epiphany/quantum-preflight#v0.9.0 verify .    # exit 1 if any file changed since
+npx --yes github:epiphany/quantum-preflight#v0.9.1 seal .      # runs the check with known flaws; writes preflight.seal if it passes
+npx --yes github:epiphany/quantum-preflight#v0.9.1 verify .    # exit 1 if any file changed since
 ```
 
 `preflight.seal` holds a SHA-384 fingerprint of every file and one for the whole project. Change, add or remove a file and `verify` fails and names it. Files that git ignores are not covered. Without a git folder, everything but `node_modules` is.
@@ -148,9 +148,9 @@ npx --yes github:epiphany/quantum-preflight#v0.9.0 verify .    # exit 1 if any f
 **A hash alone does not say who made it.** Anyone who can edit the code can also seal it again. A signature prevents that:
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 keygen seal-key           # a post-quantum ML-DSA key pair; needs Node 24.6 or newer
-npx --yes github:epiphany/quantum-preflight#v0.9.0 seal . --key seal-key
-npx --yes github:epiphany/quantum-preflight#v0.9.0 verify . --public-key seal-key.pub
+npx --yes github:epiphany/quantum-preflight#v0.9.1 keygen seal-key           # a post-quantum ML-DSA key pair; needs Node 24.6 or newer
+npx --yes github:epiphany/quantum-preflight#v0.9.1 seal . --key seal-key
+npx --yes github:epiphany/quantum-preflight#v0.9.1 verify . --public-key seal-key.pub
 ```
 
 An SSH key works too: `seal . --key ~/.ssh/id_ed25519`, then `verify . --signers list`, in the [format shown above](#requiring-a-persons-signature). Whoever verifies must get the public key or the list from you, not from the project they are checking.
@@ -164,7 +164,7 @@ Seal in your pipeline. Git can change line endings on Windows, and that counts a
 A key deleted last year is still in the repository. `history` reads every version of every file git holds:
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 history .          # or owner/name
+npx --yes github:epiphany/quantum-preflight#v0.9.1 history .          # or owner/name
 ```
 
 It stops on any secret or openable private key and names the commit that added it. Replace the secret first; rewriting history does not reach copies people already have. Once it is useless, put its ID and a note in `crypto.revoked`:
@@ -178,7 +178,7 @@ In GitHub Actions the checkout needs `fetch-depth: 0`. A partial clone is refuse
 ### Inventory
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 cbom . > cbom.json
+npx --yes github:epiphany/quantum-preflight#v0.9.1 cbom . > cbom.json
 ```
 
 This writes a cryptography bill of materials in CycloneDX 1.6, with every file and line. The web page can download one too.
@@ -213,19 +213,19 @@ python3 -m http.server -d docs 8000   # then open http://localhost:8000
 **On the command line** (Node 22 or newer, no dependencies):
 
 ```sh
-npx github:epiphany/quantum-preflight#v0.9.0 repo owner/name    # a whole GitHub repository
-npx github:epiphany/quantum-preflight#v0.9.0 repo .             # the folder you are in
-npx github:epiphany/quantum-preflight#v0.9.0 site example.com
-npx github:epiphany/quantum-preflight#v0.9.0 ssh host.example.com
-npx github:epiphany/quantum-preflight#v0.9.0 file server.crt ~/.ssh/id_ed25519.pub
-npx github:epiphany/quantum-preflight#v0.9.0 site example.com --strict   # fail a CI job on confirmed problems
+npx github:epiphany/quantum-preflight#v0.9.1 repo owner/name    # a whole GitHub repository
+npx github:epiphany/quantum-preflight#v0.9.1 repo .             # the folder you are in
+npx github:epiphany/quantum-preflight#v0.9.1 site example.com
+npx github:epiphany/quantum-preflight#v0.9.1 ssh host.example.com
+npx github:epiphany/quantum-preflight#v0.9.1 file server.crt ~/.ssh/id_ed25519.pub
+npx github:epiphany/quantum-preflight#v0.9.1 site example.com --strict   # fail a CI job on confirmed problems
 ```
 
 **On every push,** add this to a workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@v0.9.0
+- uses: epiphany/quantum-preflight@v0.9.1
   with:
     strict: 'false'   # 'true' fails the job
     sarif: 'true'     # Security tab; the job needs: security-events: write
@@ -240,7 +240,7 @@ Only check servers you run or are allowed to test.
 Run this in your project folder. Exit code 0 means go, 1 means stop, 2 means the check could not run.
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 check .
+npx --yes github:epiphany/quantum-preflight#v0.9.1 check .
 ```
 
 By default it stops on exposed secrets and things that are broken today. Use `--fail-on quantum` to also stop on quantum-vulnerable cryptography, or `--fail-on secrets` to stop on secrets only.
@@ -248,13 +248,13 @@ By default it stops on exposed secrets and things that are broken today. Use `--
 **Every git push** (on your own computer):
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.9.0 install-hook
+npx --yes github:epiphany/quantum-preflight#v0.9.1 install-hook
 ```
 
 **npm projects**, in `package.json`, so `npm run deploy` is checked first:
 
 ```json
-"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.9.0 check ." }
+"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.9.1 check ." }
 ```
 
 **GitHub Actions**, with your deploy job set to `needs: preflight`:
@@ -264,7 +264,7 @@ preflight:
   runs-on: ubuntu-latest
   steps:
     - uses: actions/checkout@v4
-    - uses: epiphany/quantum-preflight@v0.9.0
+    - uses: epiphany/quantum-preflight@v0.9.1
       with:
         fail-on: broken
         advisories: 'true'   # sends package names and versions to osv.dev
@@ -279,7 +279,7 @@ preflight:
   image: node:22
   stage: test
   script:
-    - npx --yes github:epiphany/quantum-preflight#v0.9.0 check .
+    - npx --yes github:epiphany/quantum-preflight#v0.9.1 check .
 ```
 
 **Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.

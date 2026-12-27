@@ -257,7 +257,7 @@ function comply(target, values) {
     for (const m of result.milestones) console.log(`  ${m.date}${m.past ? ' (passed)' : ''}: ${m.text}`);
     console.log('');
     for (const a of result.actions.filter((x) => x.state !== 'confirm')) {
-      console.log(`  [${HEADINGS[a.state]}] ${clean(a.title)}${a.state === 'todo' ? `, by ${a.due}` : ''}`);
+      console.log(`  [${HEADINGS[a.state]}] ${clean(a.title)}${a.state === 'todo' && a.due ? `, by ${a.due}` : ''}`);
       if (a.why) console.log(`      ${clean(a.why)}`);
       for (const w of a.where.slice(0, 5)) console.log(`      ${clean(w)}`);
       if (a.where.length > 5) console.log(`      and ${a.where.length - 5} more`);

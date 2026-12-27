@@ -2,6 +2,10 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.9.1
+
+- `comply` no longer prints "by" without a date after an action that has none.
+
 ## 0.9.0
 
 **It now shows what your rulebook still asks for, and the website scans the whole repository.**
