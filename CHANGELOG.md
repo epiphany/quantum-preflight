@@ -5,6 +5,7 @@ A version is published when it reaches main. Each one needs a section here, whic
 ## 0.9.1
 
 - `comply` no longer prints "by" without a date after an action that has none.
+- Fixes keys being called damaged when a line of the key ends in two plus signs, and a crash on oddly padded keys.
 
 ## 0.9.0
 

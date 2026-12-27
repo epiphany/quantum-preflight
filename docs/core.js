@@ -495,13 +495,21 @@ const MARKER = /-----(BEGIN|END) ([A-Z0-9 .]{1,40})-----/g;
 const PLACEHOLDER = /\.\.\.|…|\$\{|\{\{|<[^>\n]{0,80}>|%[sv]\b/;
 const RISK_NOTE = 'This is not a usable key or certificate.';
 
+// Takes quotes, commas and joining signs off the end of a line. A plus sign touching the data is part of it.
+function trimCode(line) {
+  let end = line.length;
+  while (end && '"\'`,;+.\\ \t'.includes(line[end - 1])) end--;
+  while (line[end] === '+') end++;
+  return line.slice(0, end);
+}
+
 // Removes what surrounds the data when a block sits in a string, YAML or an armored file.
 function unwrap(body) {
   return body
     .replace(/\\[rn]/g, '\n')
     .replace(/["'`][ \t]*[+,.]?[ \t]*\\?\r?\n[ \t]*[+.]?[ \t]*["'`]/g, '\n')
     .split('\n')
-    .map((l) => l.trim().replace(/^["'`]|["'`,+\\]+$/g, (end) => (end === '+' ? end : '')).trim())
+    .map((l) => trimCode(l.trim().replace(/^["'`]/, '')).trim())
     .filter((l) => l && !/^[A-Za-z][A-Za-z-]{1,30}:/.test(l) && !/^=[A-Za-z0-9+/]{4}$/.test(l))
     .join('')
     .replace(/\s+/g, '');
@@ -509,7 +517,7 @@ function unwrap(body) {
 
 function decode(data) {
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.replace(/=+$/, '').length % 4 === 1) return null;
-  return fromBase64(data);
+  return fromBase64(data.replace(/=+$/, ''));
 }
 
 function readBlock(type, data, where, findings, options, counter) {

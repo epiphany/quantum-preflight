@@ -310,3 +310,13 @@ test('the deploy gate stops at the chosen level and never overwrites a hook', ()
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a line of a key that ends in plus signs is still part of the key', () => {
+  const key = '-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEglf9UPTRHtAQPCADu433yZWWY30CohOV\nFHJFfB1mhM0ZCKbPNJ/JvtMrZYqu40KOAkQrl/CQFD09z5Jv1IKV5s2rrxQwqJ++\n25QyFLdpFj9TMcgbECiyl5Q2UuP5s30I\n-----END PUBLIC KEY-----';
+  const lines = key.split('\n');
+  for (const text of [key, `const k = "${lines.join('\\n')}";`, lines.map((l) => `"${l}\\n" +`).join('\n'), lines.map((l) => `  '${l}',`).join('\n')]) {
+    assert.match(analyze(text).findings[0].title, /P-384/, text);
+  }
+  // Wrong padding is a damaged block, never a crash.
+  for (const end of ['A=', 'AA=', 'AAA==', 'AAAA=']) assert.doesNotThrow(() => analyze(`-----BEGIN PUBLIC KEY-----\nMHYwEAYHKoZIzj0C${end}\n-----END PUBLIC KEY-----`));
+});
