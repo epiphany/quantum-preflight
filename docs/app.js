@@ -18,13 +18,18 @@ function element(tag, text, className) {
 function show(target, report, note = '') {
   target.replaceChildren();
   const stopped = report.findings.some((f) => f.status === 'private');
-  const heading = stopped ? 'Stop: that was a private key' : `${report.grade ? `Grade ${report.grade}: ` : ''}${report.verdict}`;
-  target.append(element('p', heading, 'grade'));
+  const heading = stopped ? 'Stop: that was a private key' : report.verdict;
+  const top = element('p', '', 'grade');
+  if (report.grade && !stopped) top.append(element('span', report.grade, 'letter'), element('span', `Grade ${report.grade}: ${report.verdict}`));
+  else top.textContent = heading;
+  target.append(top);
   if (note) target.append(element('p', note, 'small'));
   for (const f of report.findings.slice(0, SHOWN)) {
     const card = element('article', '', `finding ${f.status}`);
     const tags = [LABELS[f.status], f.confidence === 'low' && 'possible', f.test && 'test code'].filter(Boolean);
-    card.append(element('span', tags.join(' · '), 'tag'), element('h4', f.file ? `${f.file}: ${f.title}` : f.title), element('p', f.detail));
+    const line = element('header');
+    line.append(element('h4', f.file ? `${f.file}: ${f.title}` : f.title), element('span', tags.join(', '), 'tag'));
+    card.append(line, element('p', f.detail));
     if (f.fix) card.append(element('p', f.fix, 'fix'));
     target.append(card);
   }
@@ -36,6 +41,26 @@ function run() {
   const report = summarise(analyze(input.value).findings);
   if (report.findings.some((f) => f.status === 'private')) input.value = '';
   show(result, report);
+}
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function select(tab) {
+  for (const other of tabs) {
+    const on = other === tab;
+    other.setAttribute('aria-selected', String(on));
+    other.tabIndex = on ? 0 : -1;
+    document.getElementById(other.getAttribute('aria-controls')).hidden = !on;
+  }
+}
+for (const [i, tab] of tabs.entries()) {
+  tab.addEventListener('click', () => select(tab));
+  tab.addEventListener('keydown', (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    const next = tabs[(i + step + tabs.length) % tabs.length];
+    select(next);
+    next.focus();
+  });
 }
 
 document.getElementById('run').addEventListener('click', run);
@@ -65,7 +90,7 @@ document.getElementById('repo-form').addEventListener('submit', async (event) =>
   repoResult.replaceChildren(status);
   try {
     const report = await scanGitHub(document.getElementById('repo').value, (done, total) => { status.textContent = `Reading files: ${done} of ${total}`; });
-    const note = `${report.scanned} files read, ${report.notRead} not read, ${report.ignoredFiles} ignored.${report.partial ? ' This is a partial scan of a large repository. Use the command-line tool for all of it.' : ''}`;
+    const note = `${report.scanned} ${report.scanned === 1 ? 'file' : 'files'} read, ${report.notRead} not read, ${report.ignoredFiles} ignored.${report.partial ? ' This is a partial scan of a large repository. Use the command-line tool for all of it.' : ''}`;
     show(repoResult, report, note);
   } catch (error) {
     repoResult.replaceChildren(element('p', error instanceof TypeError ? 'Could not reach GitHub.' : error.message));

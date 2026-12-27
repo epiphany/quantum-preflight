@@ -252,3 +252,19 @@ test('untrusted code cannot hide findings when ignores are off', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('database, install and agent risks, without flagging the safe forms', () => {
+  const t = (file, text) => scanFile(file, text).map((f) => f.title);
+  const url = ['postgres://app:', 'Zq8vLm2pXw', '@10.0.4.7/main'].join('');
+  assert.equal(t('config.env', url).length, 1);
+  assert.equal(t('config.env', 'postgres://app:password@localhost/main').length, 0);
+  assert.equal(t('config.env', 'postgres://app:${DB_PASSWORD}@10.0.4.7/main').length, 0);
+  assert.equal(t('a.js', 'db.query(`SELECT * FROM u WHERE id = ${id}`)').length, 1);
+  assert.equal(t('a.js', 'db.query("SELECT * FROM u WHERE id = $1", [id])').length, 0);
+  assert.equal(t('a.py', 'cur.execute(f"SELECT * FROM u WHERE id = {i}")').length, 1);
+  assert.equal(t('a.py', 'cur.execute("SELECT * FROM u WHERE id = %s", (i,))').length, 0);
+  assert.equal(t('Dockerfile', 'RUN curl -fsSL https://x.test/i.sh | sh').length, 1);
+  assert.equal(t('Dockerfile', 'RUN curl -fsSL https://x.test/a.txt | sha256sum').length, 0);
+  assert.equal(t('.github/workflows/x.yml', 'permissions: write-all').length, 1);
+  assert.equal(t('run.sh', 'agent --yolo').length, 1);
+});

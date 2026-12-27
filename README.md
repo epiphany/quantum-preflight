@@ -69,9 +69,10 @@ To silence a finding you have checked, put `quantum-preflight-ignore` on that li
 
 ## Security and AI-era checks (repository scans)
 
-- Stored API keys and tokens (the value is never printed)
+- Stored API keys, tokens and database passwords (the value is never printed)
 - Certificate checking switched off, guessable secrets, risky command and data loading
-- AI model files and settings that can run code
+- Database queries built from variables, downloaded scripts run unchecked
+- AI model files and settings that can run code, and agents with safety checks switched off
 - Invisible characters and text aimed at instructing AI assistants
 - Risky GitHub workflow settings
 - Old Go, Node and Java versions that lack post-quantum defaults

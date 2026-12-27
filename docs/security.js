@@ -11,6 +11,11 @@ const SECRETS = [
   ['Slack token', /\bxox[baprs]-\d{8,}-[A-Za-z0-9-]{10,}/],
   ['Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['Stripe live key', /\b[sr]k_live_[A-Za-z0-9]{20,}\b/],
+  ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/],
+  ['Hugging Face token', /\bhf_[A-Za-z]{34}\b/],
+  ['SendGrid API key', /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/],
+  // Local, placeholder and variable passwords are skipped.
+  ['Database password', /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?):\/\/[^\s:/@"'`]{1,60}:(?!(?:password|passwd|pass|secret|example|changeme|postgres|root|test)@)[^\s:/@"'`$<{*%]{8,100}@(?!localhost|127\.|db[:/]|host\b|example\.)/i],
 ];
 
 const JS = /\.(?:[cm]?js|jsx|tsx?)$/i;
@@ -35,6 +40,15 @@ const RULES = [
   [WORKFLOW, /\$\{\{\s*github\.(?:head_ref|event\.(?:issue|pull_request|comment|review|discussion)[\w.]*\.(?:title|body|ref|label|head_ref))\s*\}\}/, 'broken', 'Outside text is pasted into a workflow', 'Pass it through an env variable, then quote the variable.'],
   [WORKFLOW, /\buses:\s*["']?(?!actions\/|github\/|\.\/|docker:)[\w.-]+\/[\w./-]+@(?![0-9a-f]{40}\b)/, 'warning', 'Third-party action is not pinned', 'Pin it to a full commit ID.'],
 ];
+
+// Appended separately to keep the table above readable.
+RULES.push(
+  [JS, /\.(?:query|execute|raw)\(\s*`\s*(?:select|insert|update|delete)\b[^`]*\$\{/i, 'warning', 'Database query built from variables', 'Use placeholders and pass the values separately.'],
+  [PY, /\.execute(?:many)?\(\s*(?:f["']{1,3}\s*(?:select|insert|update|delete)\b[^"']*\{|["']\s*(?:select|insert|update|delete)\b[^"']*["']\s*(?:%|\+|\.format\())/i, 'warning', 'Database query built from variables', 'Use placeholders and pass the values separately.'],
+  [SHELL, /\b(?:curl|wget)\b[^|;&\n]{0,300}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/, 'warning', 'Downloaded script is run without checking it', 'Download it, verify a checksum, then run it.'],
+  [WORKFLOW, /^\s*permissions:\s*write-all\b/, 'warning', 'Workflow can change anything in the repository', 'List only the permissions each job needs.'],
+  [null, /(?:^|\s|["'])(?:--dangerously-[a-z-]+|--yolo)(?![\w-])/, 'warning', 'AI agent runs with its safety checks off', 'Remove the flag, or run the agent only in a throwaway sandbox.'],
+);
 
 // Old runtimes that do not offer post-quantum key exchange by default. [files, pattern, newest old version, name, target]
 const UPGRADES = [

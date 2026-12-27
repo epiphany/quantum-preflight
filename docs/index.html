@@ -3,67 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'">
-<title>Quantum Preflight: is your encryption quantum-ready?</title>
-<meta name="description" content="A free, private, plain-language check for quantum-vulnerable encryption.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'">
+<title>Quantum Preflight: check your encryption before quantum computers can</title>
+<meta name="description" content="A free, open-source check for quantum-vulnerable encryption and risky code. It runs in your browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-<header>
-  <p class="brand">Quantum Preflight</p>
-  <h1>Will your locks hold against a quantum computer?</h1>
-  <p>One day a large quantum computer could open much of today's encryption. Data copied now can be saved and opened then. Check what you use. Nothing you paste or open leaves your device.</p>
+<a class="skip" href="#check">Skip to the checker</a>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">Quantum Preflight</a>
+    <nav aria-label="Main">
+      <a href="#check">Check</a>
+      <a href="#actions">What to do</a>
+      <a href="#terminal">Command line</a>
+      <a href="https://github.com/epiphany/quantum-preflight">GitHub</a>
+    </nav>
+  </div>
 </header>
 
-<section aria-labelledby="check">
-  <h2 id="check">Check a key, certificate or config</h2>
-  <label for="input">Paste a certificate, a <strong>public</strong> key, or server settings</label>
-  <textarea id="input" rows="8" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;ssh-ed25519 AAAA…&#10;ssl_protocols TLSv1.2 TLSv1.3;"></textarea>
-  <p class="row">
-    <button id="run" type="button">Check it</button>
-    <button id="example" type="button" class="quiet">Try an example</button>
-    <label class="file">Open a file <input id="file" type="file"></label>
-  </p>
-  <div id="result" aria-live="polite"></div>
+<main>
+<div class="wrap intro">
+  <div>
+    <h1>Check your encryption before quantum computers can</h1>
+    <p class="lead">Data copied today can be stored and opened later. Find out what in your keys, settings and code needs replacing.</p>
+    <p>Free and open source. What you paste or open stays on your device.</p>
+  </div>
+  <dl class="covers" aria-label="What gets checked">
+    <div><dt>Key exchange</dt><dd>TLS, SSH</dd></div>
+    <div><dt>Keys and certificates</dt><dd>RSA, ECC</dd></div>
+    <div><dt>Stored secrets</dt><dd>Tokens, private keys</dd></div>
+    <div><dt>Connections</dt><dd>Certificate checks</dd></div>
+    <div><dt>AI risks</dt><dd>Models, hidden text</dd></div>
+    <div><dt>Automation</dt><dd>GitHub workflows</dd></div>
+  </dl>
+</div>
+
+<section class="tool" id="check" aria-label="Checker">
+  <div class="wrap">
+    <div class="tabs" role="tablist" aria-label="What to check">
+      <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected="true">Paste or file</button>
+      <button type="button" role="tab" id="tab-repo" aria-controls="panel-repo" aria-selected="false" tabindex="-1">GitHub repository</button>
+    </div>
+
+    <div class="panel" role="tabpanel" id="panel-paste" aria-labelledby="tab-paste">
+      <label for="input">A certificate, a <strong>public</strong> key or server settings</label>
+      <textarea id="input" rows="9" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;ssh-ed25519 AAAA…&#10;ssl_protocols TLSv1.2 TLSv1.3;"></textarea>
+      <div class="row">
+        <button id="run" type="button" class="primary">Check it</button>
+        <button id="example" type="button">Try an example</button>
+        <label class="file">Or open a file <input id="file" type="file"></label>
+      </div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="panel-repo" aria-labelledby="tab-repo" hidden>
+      <form id="repo-form">
+        <label for="repo">Public repository</label>
+        <div class="row">
+          <input id="repo" type="text" placeholder="owner/name" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <button type="submit" class="primary">Scan repository</button>
+        </div>
+      </form>
+      <p class="small">Your browser downloads the files straight from GitHub. GitHub limits how many scans you can run in an hour.</p>
+      <div id="repo-result" aria-live="polite"></div>
+    </div>
+  </div>
 </section>
 
-<section aria-labelledby="repo-title">
-  <h2 id="repo-title">Scan a public GitHub repository</h2>
-  <form id="repo-form">
-    <label for="repo">Address or owner/name</label>
-    <p class="row"><input id="repo" type="text" placeholder="owner/name" autocapitalize="off" spellcheck="false"><button type="submit">Scan</button></p>
-  </form>
-  <p class="small">Your browser downloads the files straight from GitHub. GitHub limits how many scans you can run in an hour.</p>
-  <div id="repo-result" aria-live="polite"></div>
+<section class="wrap" id="when">
+  <h2>When it matters</h2>
+  <ol class="timeline">
+    <li><strong>Now</strong> <span>Anyone recording encrypted traffic can keep it and try to open it later.</span></li>
+    <li><strong>After 2030</strong> <span>NIST’s current plan deprecates common RSA and elliptic-curve strengths.</span></li>
+    <li><strong>After 2035</strong> <span>The same plan disallows RSA and elliptic-curve cryptography.</span></li>
+  </ol>
+  <p class="small">In December 2026 NIST said a faster timeline is coming, so treat these as the latest dates, not the target.</p>
 </section>
 
-<section>
-  <h2>What should I do?</h2>
-  <h3>Everyone</h3>
-  <ul>
-    <li>Keep your phone, computer and browser up to date. That is how most people will get post-quantum protection.</li>
-    <li>For private chats, pick an app that says it uses post-quantum encryption. Signal and Apple's iMessage do on current versions.</li>
-    <li>Ignore anyone selling a "quantum-proof" gadget or asking for your passwords to "upgrade" you.</li>
-  </ul>
-  <h3>Small business</h3>
-  <ul>
-    <li>Ask your web host, payment provider and IT supplier: "When will you support post-quantum encryption?"</li>
-    <li>List the data that must stay secret for 10 years or more. Protect that first.</li>
-  </ul>
-  <h3>Developers and admins</h3>
-  <ul>
-    <li>Turn on X25519MLKEM768 for TLS, and a post-quantum key exchange for SSH.</li>
-    <li>Use the command-line tool to check a live website.</li>
-    <li>NIST's current plan deprecates RSA and elliptic-curve cryptography after 2030 and disallows it after 2035. In December 2026 it said a faster timeline is coming.</li>
-  </ul>
+<section class="wrap" id="actions">
+  <h2>What to do</h2>
+  <div class="columns">
+    <div>
+      <h3>Everyone</h3>
+      <ul>
+        <li>Keep your phone, computer and browser up to date. That is how most people will get post-quantum protection.</li>
+        <li>For private chats, pick an app that says it uses post-quantum encryption. Signal and Apple’s iMessage do on current versions.</li>
+        <li>Ignore anyone selling a “quantum-proof” gadget or asking for your passwords to “upgrade” you.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Small business</h3>
+      <ul>
+        <li>Ask your web host, payment provider and IT supplier: “When will you support post-quantum encryption?”</li>
+        <li>List the data that must stay secret for 10 years or more. Protect that first.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Developers and admins</h3>
+      <ul>
+        <li>Turn on <code>X25519MLKEM768</code> for TLS, and a post-quantum key exchange for SSH.</li>
+        <li>Use the command-line tool to check a live website.</li>
+        <li>Run the scan on every pull request.</li>
+      </ul>
+    </div>
+  </div>
 </section>
+
+<section class="wrap" id="terminal">
+  <h2>Command line</h2>
+  <p>Scan a repository, or check a live website. Needs Node 22 or newer.</p>
+  <pre><code>git clone https://github.com/epiphany/quantum-preflight
+cd quantum-preflight
+node bin/quantum-preflight.js repo owner/name
+node bin/quantum-preflight.js site example.com</code></pre>
+</section>
+</main>
 
 <footer>
-  <p>This is a first check, not an audit. Finding nothing does not prove you are safe.</p>
-  <p>Free and open source (MIT).</p>
+  <div class="wrap">
+    <p>This is a first check, not an audit. Finding nothing does not prove you are safe.</p>
+    <p>MIT license. <a href="https://github.com/epiphany/quantum-preflight/blob/main/KNOWLEDGE.md">Sources behind the advice</a>. <a href="https://github.com/epiphany/quantum-preflight/blob/main/SECURITY.md">Report a security problem</a>.</p>
+  </div>
 </footer>
-</main>
 <script type="module" src="app.js"></script>
 </body>
 </html>
