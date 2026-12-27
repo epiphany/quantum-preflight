@@ -107,6 +107,108 @@ function derProof(buf) {
   return null;
 }
 
+// ---------- any DER structure ----------
+
+// Finds keys and algorithm names anywhere inside: requests, chains, revocation lists, parameters.
+// Each element is visited once, including inside indefinite-length encodings.
+function readStructure(der) {
+  const keys = [];
+  const ids = new Set();
+  const spans = [[0, der.length]];
+  let visited = 0;
+  while (spans.length && visited < 20000) {
+    let [at, end] = spans.pop();
+    while (at + 2 <= end && visited++ < 20000) {
+      const tag = der[at];
+      let len = der[at + 1];
+      let start = at + 2;
+      if (len === 0x80) { at = start; continue; }
+      if (len & 0x80) {
+        const n = len & 0x7f;
+        len = 0;
+        for (let i = 0; i < n && i < 4; i++) len = len * 256 + der[start++];
+      }
+      const stop = Math.min(end, start + len);
+      const body = der.subarray(start, stop);
+      if (tag === 0x06) ids.add(oid(body));
+      if (tag === 0x30 && body[0] === 0x30) {
+        try {
+          const [alg, bits, extra] = children(body);
+          if (!extra && bits?.tag === 0x03 && children(alg.body)[0]?.tag === 0x06) keys.push(describeKey(body).finding);
+        } catch { /* not a public key */ }
+      }
+      if (tag & 0x20) spans.push([start, stop]);
+      at = start + len;
+    }
+  }
+  return { keys, ids };
+}
+
+function algorithmFinding(id) {
+  if (WEAK_SIGNATURES[id]) return finding('broken', `Signed with ${WEAK_SIGNATURES[id]}`, 'This signature method is already considered unsafe.', 'Sign it again with SHA-256 or better.');
+  if (/^1\.2\.840\.113549\.1\.1\./.test(id)) return vulnerable('RSA');
+  if (/^1\.2\.840\.10045\./.test(id) || CURVES[id]) return vulnerable('Elliptic-curve cryptography');
+  if (SIMPLE_KEYS[id]) return vulnerable(SIMPLE_KEYS[id]);
+  const pq = pqName(id);
+  return pq ? finding('safe', `${pq}: post-quantum`, 'This is a NIST post-quantum algorithm.') : null;
+}
+
+function structureFindings(type, der) {
+  const { keys, ids } = readStructure(der);
+  const found = keys.length ? keys : [...ids].map(algorithmFinding).filter(Boolean);
+  if (keys.length) found.push(...[...ids].filter((id) => WEAK_SIGNATURES[id]).map(algorithmFinding));
+  if (/^DH |^X9\.42 DH /.test(type)) found.push(vulnerable('Diffie-Hellman parameters'));
+  if (/^DSA /.test(type) && !found.length) found.push(vulnerable('DSA'));
+  const seen = new Map(found.map((f) => [f.title, f]));
+  if (!seen.size) return [finding('info', `${type}: read, no algorithm to replace`, 'It contains no public key or signature algorithm.')];
+  return [...seen.values()].map((f) => ({ ...f, title: `${type}. ${f.title}` }));
+}
+
+// ---------- OpenPGP ----------
+
+const PGP_ALGORITHMS = {
+  1: 'RSA', 2: 'RSA', 3: 'RSA', 16: 'ElGamal', 17: 'DSA', 18: 'ECDH', 19: 'ECDSA', 22: 'EdDSA', 25: 'X25519', 26: 'X448', 27: 'Ed25519', 28: 'Ed448',
+  30: 'ML-DSA-65 with Ed25519', 31: 'ML-DSA-87 with Ed448', 32: 'SLH-DSA', 33: 'SLH-DSA', 34: 'SLH-DSA', 35: 'ML-KEM-768 with X25519', 36: 'ML-KEM-1024 with X448',
+};
+
+// Walks the packets of a key, signature or message and names each public-key algorithm.
+function readPgp(data) {
+  const found = new Map();
+  let at = 0;
+  while (at < data.length) {
+    const head = data[at++];
+    if (!(head & 0x80)) return { proof: 'a packet does not start where the previous one ends.', found };
+    let tag;
+    let len = 0;
+    const take = (n) => { for (let i = 0; i < n; i++) len = len * 256 + data[at++]; };
+    if (head & 0x40) {
+      tag = head & 0x3f;
+      const first = data[at++];
+      if (first < 192) len = first;
+      else if (first < 224) len = (first - 192) * 256 + data[at++] + 192;
+      else if (first === 255) take(4);
+      else return { proof: null, found }; // streamed data: the algorithms come before it
+    } else {
+      tag = (head >> 2) & 0x0f;
+      if ((head & 3) === 3) return { proof: null, found };
+      take(1 << (head & 3));
+    }
+    if (at + len > data.length) return { proof: `a packet says it holds ${len} bytes but only ${data.length - at} are there.`, found };
+    const body = data.subarray(at, at + len);
+    at += len;
+    let id;
+    if (tag === 6 || tag === 14) id = body[body[0] >= 4 ? 5 : 7];
+    else if (tag === 2) id = body[body[0] >= 4 ? 2 : 15];
+    else if (tag === 1 && body[0] === 3) id = body[9];
+    const name = PGP_ALGORITHMS[id];
+    if (!name) continue;
+    const rsaBits = name === 'RSA' && (tag === 6 || tag === 14) ? body[body[0] >= 6 ? 10 : 6] * 256 + body[body[0] >= 6 ? 11 : 7] : 0;
+    const f = /^(?:ML|SLH)/.test(name) ? finding('safe', `${name}: post-quantum`, 'This is a post-quantum algorithm.') : rsaBits ? rsaFinding(rsaBits) : vulnerable(name);
+    found.set(f.title, f);
+  }
+  return { proof: null, found };
+}
+
 // Fields in each SSH public key type: the type name plus its values.
 const SSH_FIELDS = { 'ssh-rsa': 3, 'ssh-dss': 5, 'ssh-ed25519': 2 };
 
@@ -241,7 +343,7 @@ function sshRsaBits(blob) {
   return bitLength(next());
 }
 
-const SSH_KEY = /^\s*(?:\S+\s+)??(ssh-rsa|ssh-dss|ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)\s+(AAAA[A-Za-z0-9+/=]+)/;
+const SSH_KEY = /^\s*(?:\S+\s+)??((?:ssh-rsa|ssh-dss|ssh-ed25519|ecdsa-sha2-nistp(?:256|384|521))(?:-cert-v01@openssh\.com)?|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com|ssh-mldsa[\w@.-]{0,40})\s+(AAAA[A-Za-z0-9+/=]+)/;
 
 function sshFinding(type, data) {
   if (type === 'ssh-rsa') return rsaFinding(sshRsaBits(fromBase64(data)));
@@ -379,6 +481,138 @@ function scanText(text, filename) {
   });
 }
 
+// ---------- PEM blocks and SSH keys ----------
+
+const MARKER = /-----(BEGIN|END) ([A-Z0-9 .]{1,40})-----/g;
+// Shortened examples and templates hold no key to read.
+const PLACEHOLDER = /\.\.\.|…|\$\{|\{\{|<[^>\n]{0,80}>|%[sv]\b/;
+const RISK_NOTE = 'This is not a usable key or certificate.';
+
+// Removes what surrounds the data when a block sits in a string, YAML or an armored file.
+function unwrap(body) {
+  return body
+    .replace(/\\[rn]/g, '\n')
+    .replace(/["'`][ \t]*[+,.]?[ \t]*\\?\r?\n[ \t]*[+.]?[ \t]*["'`]/g, '\n')
+    .split('\n')
+    .map((l) => l.trim().replace(/^["'`]|["'`,+\\]+$/g, (end) => (end === '+' ? end : '')).trim())
+    .filter((l) => l && !/^[A-Za-z][A-Za-z-]{1,30}:/.test(l) && !/^=[A-Za-z0-9+/]{4}$/.test(l))
+    .join('')
+    .replace(/\s+/g, '');
+}
+
+function decode(data) {
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data) || data.replace(/=+$/, '').length % 4 === 1) return null;
+  return fromBase64(data);
+}
+
+function readBlock(type, data, where, findings, options, counter) {
+  const bytes = decode(data);
+  const what = `${type} block`;
+  const pgp = type.startsWith('PGP ');
+  // Real certificates and keys begin with a DER sequence, so anything else holds none.
+  const looksReal = pgp ? data.length >= 64 : /^M[A-Za-z]/.test(data) && data.length >= 64;
+  if (!bytes) {
+    findings.push(looksReal
+      ? damaged(what, 'it contains characters or a length that base64 data cannot have.', where)
+      : finding('info', `Placeholder ${what}`, `${where}${RISK_NOTE} It holds sample text instead.`));
+    return;
+  }
+  if (pgp) {
+    const { proof, found } = readPgp(bytes);
+    if (proof && !found.size && !looksReal) findings.push(finding('info', `Placeholder ${what}`, `${where}${RISK_NOTE}`));
+    else if (proof) findings.push(damaged(what, proof, where));
+    else if (found.size) findings.push(...[...found.values()].filter((f) => !(f.title.startsWith('RSA:') && [...found.keys()].some((k) => /^RSA \d/.test(k)))).map((f) => ({ ...f, title: `${type}. ${f.title}` })));
+    else findings.push(finding('info', `${what}: read, no algorithm to replace`, `${where}It names no public-key algorithm.`));
+    return;
+  }
+  const isDer = bytes[0] === 0x30 || (/PARAMETERS$/.test(type) && bytes[0] === 0x06);
+  if (!isDer) {
+    findings.push(bytes.length >= 48 && /CERTIFICATE|PUBLIC KEY/.test(type)
+      ? damaged(what, 'its data does not begin the way every certificate and public key must.', where)
+      : finding('info', `Placeholder ${what}`, `${where}${RISK_NOTE}`));
+    return;
+  }
+  const proof = derProof(bytes);
+  if (proof) { findings.push(damaged(what, proof, where)); return; }
+  try {
+    if (/^(?:X509 |TRUSTED )?CERTIFICATE$/.test(type)) findings.push(...analyzeCertificate(bytes, { ...options, label: `Certificate ${++counter.certificates}` }));
+    else if (type === 'PUBLIC KEY') findings.push(describeKey(read(bytes, 0).body).finding);
+    else if (type === 'RSA PUBLIC KEY') findings.push(rsaFinding(bitLength(children(read(bytes, 0).body)[0].body)));
+    else findings.push(...structureFindings(type, bytes));
+  } catch {
+    // An unusual layout: fall back to reading every element.
+    findings.push(...structureFindings(type, bytes));
+  }
+}
+
+// One pass over the markers, so unclosed blocks cannot make this slow.
+function readPemBlocks(text, findings, options) {
+  const markers = [...text.matchAll(MARKER)];
+  const counter = { certificates: 0 };
+  let line = 1;
+  let counted = 0;
+  let out = '';
+  let kept = 0;
+  for (let i = 0; i < markers.length; i++) {
+    const [begin, side, type] = markers[i];
+    if (side !== 'BEGIN' || /PRIVATE KEY/.test(type)) continue;
+    const start = markers[i].index + begin.length;
+    for (; counted < start; counted++) if (text[counted] === '\n') line++;
+    const where = `Line ${line}. `;
+    const next = markers[i + 1];
+    if (next && next[1] === 'END' && next[2] === type) {
+      const body = text.slice(start, next.index);
+      const data = PLACEHOLDER.test(body) ? '' : unwrap(body);
+      if (data) readBlock(type, data, where, findings, options, counter);
+      const end = next.index + next[0].length;
+      out += text.slice(kept, markers[i].index) + text.slice(markers[i].index, end).replace(/[^\n]/g, '');
+      kept = end;
+      i++;
+    } else {
+      // No closing line. Only report it when real key data follows the opening line.
+      const after = text.slice(start, next ? next.index : start + 20000);
+      if (/^(?:\r?\n|\\n)[ \t]*M[A-Za-z][A-Za-z0-9+/]{58}/.test(after)) findings.push(damaged(`${type} block`, 'the closing END line is missing.', where));
+    }
+  }
+  return out + text.slice(kept);
+}
+
+const SSH2_BLOCK = /---- BEGIN SSH2 PUBLIC KEY ----([\s\S]{0,20000}?)---- END SSH2 PUBLIC KEY ----/g;
+
+function readSshKeys(text, findings) {
+  const check = (type, data, where) => {
+    let bytes = null;
+    try { bytes = decode(data); } catch { /* handled below */ }
+    const real = data.length >= 64;
+    if (!bytes) {
+      findings.push(real ? damaged('SSH key', 'its length is not possible for base64 data.', where) : finding('info', 'Placeholder SSH key', `${where}${RISK_NOTE}`));
+      return;
+    }
+    const { proof, fields } = sshProof(type, bytes);
+    const name = fields.length ? String.fromCharCode(...fields[0].subarray(0, 60)) : '';
+    if (type && name !== type) {
+      findings.push(real ? damaged('SSH key', 'the data inside does not match the key type written before it.', where) : finding('info', 'Placeholder SSH key', `${where}${RISK_NOTE}`));
+    } else if (/-cert-v01@/.test(name)) findings.push(vulnerable(`SSH certificate (${name.split('-cert-')[0]})`));
+    else if (proof) findings.push(damaged('SSH key', proof, where));
+    else if (/^(?:ssh-(?:rsa|dss|ed25519)|ecdsa-|sk-)/.test(name)) findings.push(sshFinding(name, data));
+    else if (/ml-?dsa/i.test(name)) findings.push(finding('safe', `${name}: post-quantum`, 'This is a post-quantum SSH key.'));
+    else findings.push(finding('info', 'SSH key: read, unfamiliar type', `${where}Its type is ${name.replace(/[^\w.@-]/g, '')}.`));
+  };
+
+  text = text.replace(SSH2_BLOCK, (block, body) => {
+    const data = body.replace(/^[ \t]*[\w-]+:(?:.*\\\r?\n)*.*$/gm, '').replace(/\s+/g, '');
+    if (data) check('', data, '');
+    return block.replace(/[^\n]/g, '');
+  });
+
+  return text.split('\n').map((line, i) => {
+    const m = SSH_KEY.exec(line);
+    if (!m) return line;
+    if (!PLACEHOLDER.test(line.slice(m.index + m[0].length, m.index + m[0].length + 3))) check(m[1], m[2], `Line ${i + 1}. `);
+    return '';
+  }).join('\n');
+}
+
 // ---------- entry point ----------
 
 export function analyze(input, options = {}) {
@@ -393,46 +627,8 @@ export function analyze(input, options = {}) {
     text = text.replace(privateKey, (block) => block.replace(/[^\n]/g, ''));
   }
 
-  let certificates = 0;
-  const lineOf = (source, at) => `Line ${source.slice(0, at).split('\n').length}. `;
-  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+\/=\s]*)-----END \1-----/g, (block, type, body, offset, source) => {
-    let der;
-    try {
-      der = fromBase64(body);
-      if (type === 'CERTIFICATE') {
-        findings.push(...analyzeCertificate(der, { ...options, label: `Certificate ${++certificates}` }));
-      } else if (type === 'PUBLIC KEY') {
-        findings.push(describeKey(read(der, 0).body).finding);
-      } else if (type === 'RSA PUBLIC KEY') {
-        findings.push(rsaFinding(bitLength(children(read(der, 0).body)[0].body)));
-      } else {
-        findings.push(finding('info', `Not supported yet: ${type}`, 'Try a certificate or a public key.'));
-      }
-    } catch {
-      const what = `${type} block`;
-      const proof = der && ['CERTIFICATE', 'PUBLIC KEY', 'RSA PUBLIC KEY'].includes(type) ? derProof(der) : null;
-      findings.push(proof ? damaged(what, proof, lineOf(source, offset)) : unchecked(what, lineOf(source, offset)));
-    }
-    return block.replace(/[^\n]/g, '');
-  });
-
-  text = text.split('\n').map((line, i) => {
-    const m = SSH_KEY.exec(line);
-    if (!m) return line;
-    const where = `Line ${i + 1}. `;
-    // "AAAAB3Nza..." is a shortened example, not a key.
-    if (/^(?:\.\.|…)/.test(line.slice(m.index + m[0].length))) return '';
-    try {
-      const { proof, fields } = sshProof(m[1], fromBase64(m[2]));
-      const named = fields.length && String.fromCharCode(...fields[0]) === m[1];
-      if (!named) findings.push(unchecked('SSH key', where));
-      else if (proof) findings.push(damaged('SSH key', proof, where));
-      else findings.push(sshFinding(m[1], m[2]));
-    } catch {
-      findings.push(unchecked('SSH key', where));
-    }
-    return '';
-  }).join('\n');
+  text = readPemBlocks(text, findings, options);
+  text = readSshKeys(text, findings);
 
   findings.push(...scanText(text, options.filename));
   findings.sort((a, b) => RANK[b.status] - RANK[a.status]);

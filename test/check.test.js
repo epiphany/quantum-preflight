@@ -277,7 +277,7 @@ test('damage is only claimed when the bytes prove it', () => {
   const cut = analyze(pem(good.subarray(0, 100))).findings[0];
   assert.match(cut.title, /^Damaged/);
   assert.match(cut.detail, /Confirmed: .*Why it matters/);
-  assert.match(titles(pem(Buffer.from('this is only a placeholder'))), /^Not checked/);
+  assert.match(titles(pem(Buffer.from('this is only a placeholder'))), /^Placeholder/);
 
   const field = (b) => Buffer.concat([Buffer.from([0, 0, 0, b.length]), b]);
   const ssh = Buffer.concat([field(Buffer.from('ssh-ed25519')), field(Buffer.alloc(32, 7))]);

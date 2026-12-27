@@ -14,6 +14,7 @@ test('hostile files cannot stall the scanner', () => {
     '.github/workflows/a.yml': ['uses: a/', '${{ github.event.issue.'],
     'a.pub': ['ssh-rsa ', 'x '],
     'k.txt': ['-----BEGIN PRIVATE KEY-----', '-----BEGIN A PRIVATE KEY'],
+    'b.pem': ['-----BEGIN A-----', '-----BEGIN CERTIFICATE-----\nMIIB', '-----BEGIN B-----\n"\n-----END B-----\n', '---- BEGIN SSH2 PUBLIC KEY ----', '-----BEGIN PGP PUBLIC KEY BLOCK-----\nAAAA\n-----END PGP PUBLIC KEY BLOCK-----\n'],
     'c.conf': ['-----BEGIN CERTIFICATE-----\n', 'SSLProtocol '],
   };
   for (const [file, units] of Object.entries(cases)) {
@@ -24,4 +25,17 @@ test('hostile files cannot stall the scanner', () => {
       assert.ok(ms < 4000, `${file} ${JSON.stringify(unit)} took ${Math.round(ms)} ms`);
     }
   }
+});
+
+test('random and deeply nested data is read without errors or stalls', async () => {
+  const { randomBytes } = await import('node:crypto');
+  const { analyze } = await import('../docs/core.js');
+  const start = performance.now();
+  for (let i = 0; i < 1500; i++) {
+    const body = Buffer.concat([Buffer.from(i % 2 ? [0x30, 0x80] : [0x30, 0x82, 0, 200]), randomBytes(200)]).toString('base64');
+    for (const type of ['CERTIFICATE', 'CERTIFICATE REQUEST', 'PGP PUBLIC KEY BLOCK', 'PKCS7']) analyze(`-----BEGIN ${type}-----\n${body}\n-----END ${type}-----`);
+  }
+  const deep = Buffer.alloc(60000).fill(Buffer.from([0x30, 0x80])).toString('base64');
+  analyze(`-----BEGIN PKCS7-----\n${deep}\n-----END PKCS7-----`);
+  assert.ok(performance.now() - start < 20000);
 });
