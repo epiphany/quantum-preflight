@@ -81,6 +81,7 @@
     <thead><tr><th>When this happens</th><th>What it takes to pass</th></tr></thead>
     <tbody>
       <tr><td>New RSA, elliptic-curve or Diffie-Hellman code appears</td><td>A post-quantum option, or a written reason in the lock</td></tr>
+      <tr><td>A package you installed brings a cryptography library with it</td><td>Find out what needs it, then record it</td></tr>
       <tr><td>Post-quantum protection disappears</td><td>Put it back, or change the lock where a reviewer will see it</td></tr>
       <tr><td>A date passes</td><td>Replace it, or set a new date no more than a year out</td></tr>
       <tr><td>Somebody adds an ignore mark or an ignore pattern</td><td>Record it. Hiding a finding counts as a change</td></tr>
@@ -162,18 +163,18 @@
     <li>
       <h3>Write the lock</h3>
       <p>Change 10 to the number of years your data has to stay secret.</p>
-      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 lock --secret-for 10</code></pre>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.7.0 lock --secret-for 10</code></pre>
     </li>
     <li>
       <h3>Read what it found, then commit it</h3>
       <p>Anything already past its date fails until you replace it or give it a new one. That first run can sting.</p>
-      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 check .</code></pre>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.7.0 check .</code></pre>
     </li>
     <li>
       <h3>Make it a required check</h3>
       <p>Add this to a GitHub Actions job, then mark the job as required on your main branch.</p>
       <pre tabindex="0"><code>- uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@v0.6.0
+- uses: epiphany/quantum-preflight@v0.7.0
   with:
     fail-on: broken</code></pre>
     </li>
@@ -183,22 +184,22 @@
     <div>
       <h3>Export the inventory</h3>
       <p>CycloneDX 1.6, the format inventory tools already read.</p>
-      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 cbom . &gt; cbom.json</code></pre>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.7.0 cbom . &gt; cbom.json</code></pre>
     </div>
     <div>
       <h3>Check a live site</h3>
       <p>See whether your own server offers post-quantum key exchange.</p>
-      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 site example.com</code></pre>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.7.0 site example.com</code></pre>
     </div>
     <div>
       <h3>Read the past</h3>
       <p>Someone deleted that key in March. It’s still in there. This reads every version git kept and names the commit.</p>
-      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 history .</code></pre>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.7.0 history .</code></pre>
     </div>
     <div>
       <h3>Stop a push</h3>
       <p>Installs a git hook, so the check runs on your machine before anything leaves it.</p>
-      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 install-hook</code></pre>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.7.0 install-hook</code></pre>
     </div>
   </div>
 </section>
@@ -206,7 +207,7 @@
 <section class="wrap split even" id="limits">
   <div>
     <h2>What it won’t catch</h2>
-    <p>It reads patterns in source files. A library that picks RSA for you, three layers down, can walk right past it. So can cryptography inside a compiled binary.</p>
+    <p>It reads patterns in source files, and the names in your package manager’s lockfile. It can tell you a library three layers down knows how to do RSA. It can’t tell you whether anyone asked it to. Compiled binaries it doesn’t open at all.</p>
     <p>It is not an audit. A pass means nothing on its list was found. Keep code scanning, secret scanning and Dependabot running.</p>
   </div>
   <div>
@@ -219,7 +220,7 @@
 
 <footer>
   <div class="wrap">
-    <p>Quantum Preflight 0.6.0. MIT license.</p>
+    <p>Quantum Preflight 0.7.0. MIT license.</p>
     <p><a href="https://github.com/epiphany/quantum-preflight/blob/main/KNOWLEDGE.md">Sources</a> <a href="https://github.com/epiphany/quantum-preflight/blob/main/SECURITY.md">Report a security problem</a> <a href="https://github.com/epiphany/quantum-preflight">Source code</a></p>
   </div>
 </footer>

@@ -34,16 +34,20 @@ export function usesOf(findings) {
   return [...uses.values()].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.use < b.use ? -1 : 1));
 }
 
+// Cryptography libraries by name, wherever they are listed.
+export const librariesOf = (findings) => [...new Set(findings.filter((f) => f.library && !f.test).map((f) => f.library.id))].sort();
+
 export function parseLock(text) {
   const bad = (why) => { throw new Error(`${LOCK_FILE} cannot be used: ${why}`); };
   let lock;
   try { lock = JSON.parse(text); } catch { bad('it is not valid JSON. If two branches changed it, merge them and run: quantum-preflight lock'); }
   if (lock?.lockVersion !== 1) bad('its lockVersion is not 1.');
-  const { policy, uses, silenced } = lock;
+  const { policy, uses, silenced, libraries } = lock;
   if (!policy || !isDay(policy.exchangeBy) || !isDay(policy.signatureBy)) bad('policy needs exchangeBy and signatureBy dates, written YYYY-MM-DD.');
   if (policy.secretForYears !== null && !(Number.isFinite(policy.secretForYears) && policy.secretForYears >= 0 && policy.secretForYears <= 100)) bad('policy.secretForYears must be null or a number from 0 to 100.');
   if (!Array.isArray(uses) || uses.some((u) => typeof u?.file !== 'string' || typeof u.use !== 'string' || !Number.isInteger(u.count) || u.count < 1 || !['exchange', 'signature', 'post-quantum'].includes(u.kind))) bad('an entry in uses is incomplete.');
   if (!Number.isInteger(silenced?.marks) || !Array.isArray(silenced.patterns)) bad('silenced needs marks and patterns.');
+  if (libraries !== undefined && !(Array.isArray(libraries) && libraries.every((l) => typeof l === 'string'))) bad('libraries must be a list of names.');
   return lock;
 }
 
@@ -103,6 +107,12 @@ export function checkLock(lock, report, { now = new Date(), silences = true } = 
     if (u.kind === 'post-quantum') stop(u.file, `Post-quantum protection was removed: ${u.use}`, `The lock records ${u.count} here. ${u.left} ${u.left === 1 ? 'is' : 'are'} gone.`, 'Put it back. If the removal is right, run "quantum-preflight lock" so the change is reviewed.');
   }
 
+  const libraries = new Map(report.findings.filter((f) => f.library && !f.test).map((f) => [f.library.id, f]));
+  for (const [id, f] of lock.libraries ? libraries : []) {
+    if (lock.libraries.includes(id) || f.library.quantum === 'safe') continue;
+    stop(f.file, `New cryptography library: ${f.library.name}`, 'It is not in crypto.lock. It may have come in with another package.', 'Find out what needs it. If it should be here, run "quantum-preflight lock".');
+  }
+
   let next = null;
   for (const u of current) {
     if (u.kind === 'post-quantum') continue;
@@ -137,6 +147,7 @@ export function checkLock(lock, report, { now = new Date(), silences = true } = 
   const notes = [];
   const fewer = gone.filter((u) => u.kind !== 'post-quantum').reduce((n, u) => n + u.left, 0);
   if (fewer) notes.push(`${plural(fewer, 'recorded use')} gone since the lock was written. Run "quantum-preflight lock" to keep it that way.`);
+  if (!lock.libraries && libraries.size) notes.push(`This lock was written before libraries were recorded. Run "quantum-preflight lock" to add the ${libraries.size} found.`);
   if (left && lock.policy.secretForYears === null) notes.push('The lock does not say how long your data must stay secret. Set it with: quantum-preflight lock --secret-for 10');
   return { problems, notes, left, next };
 }
@@ -154,7 +165,7 @@ export function makeLock(report, { old = null, secretForYears, dates, now = new 
   });
   const policy = { secretForYears: null, ...POLICIES.nist, ...old?.policy, ...POLICIES[dates] };
   if (secretForYears !== undefined) policy.secretForYears = secretForYears;
-  return { lockVersion: 1, policy, uses, silenced: { marks: report.silencedLines, patterns: report.ignorePatterns } };
+  return { lockVersion: 1, policy, uses, libraries: librariesOf(report.findings), silenced: { marks: report.silencedLines, patterns: report.ignorePatterns } };
 }
 
 export const formatLock = (lock) => `${JSON.stringify(lock, null, 2)}\n`;
@@ -186,6 +197,21 @@ export function toCbom(report, { name, version, now = new Date(), id = crypto.ra
     for (const line of f.lines ?? [null]) asset.evidence.occurrences.push({ location: f.file, ...(line ? { line } : {}) });
     assets.set(label, asset);
   }
+  const listed = report.findings.filter((f) => f.library && !f.test);
+  // A list without versions adds nothing when another one has them.
+  const exact = new Set(listed.filter((f) => f.library.versions.length).map((f) => f.library.id));
+  const libraries = new Map();
+  for (const f of listed) {
+    const { id, type, name, versions } = f.library;
+    if (!versions.length && exact.has(id)) continue;
+    for (const version of versions.length ? versions : ['']) {
+      const slash = name.lastIndexOf('/');
+      const purl = `pkg:${type}/${name.split('/').map(encodeURIComponent).join('/')}${version ? `@${encodeURIComponent(version)}` : ''}`;
+      const library = libraries.get(purl) ?? { type: 'library', 'bom-ref': purl, ...(slash > 0 ? { group: name.slice(0, slash) } : {}), name: name.slice(slash + 1), ...(version ? { version } : {}), purl, evidence: { occurrences: [] } };
+      library.evidence.occurrences.push({ location: f.file });
+      libraries.set(purl, library);
+    }
+  }
   return {
     $schema: 'http://cyclonedx.org/schema/bom-1.6.schema.json',
     bomFormat: 'CycloneDX', specVersion: '1.6', serialNumber: `urn:uuid:${id}`, version: 1,
@@ -194,6 +220,6 @@ export function toCbom(report, { name, version, now = new Date(), id = crypto.ra
       tools: { components: [{ type: 'application', name: 'quantum-preflight', version }] },
       component: { type: 'application', 'bom-ref': 'project', name },
     },
-    components: [...assets.values()],
+    components: [...assets.values(), ...libraries.values()],
   };
 }

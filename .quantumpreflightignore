@@ -2,4 +2,5 @@
 docs/app.js
 docs/core.js
 docs/index.html
+docs/libraries.js
 src/ssh.js

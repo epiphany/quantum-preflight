@@ -13,12 +13,14 @@
       "count": 1
     }
   ],
+  "libraries": [],
   "silenced": {
     "marks": 9,
     "patterns": [
       "docs/app.js",
       "docs/core.js",
       "docs/index.html",
+      "docs/libraries.js",
       "src/ssh.js"
     ]
   }

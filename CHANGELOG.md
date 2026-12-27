@@ -2,6 +2,17 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.7.0
+
+**It now sees the cryptography your dependencies bring in.** The scan reads the lists your package manager already keeps, finds about 160 known cryptography libraries in them, and records them in `crypto.lock`.
+
+- `check` stops when a new classical cryptography library arrives, even deep inside another package.
+- Reads npm, pnpm, Yarn, Bun, pip, Poetry, uv, PDM, Pipenv, Go, Cargo, Maven, Gradle, Bundler, Composer and NuGet files.
+- The CycloneDX inventory lists each library with its version and package URL.
+- Large lockfiles are read past the usual size limit.
+
+A lock written by 0.6 keeps working. Run `lock` once to add your libraries to it.
+
 ## 0.6.0
 
 **crypto.lock: a lockfile for your cryptography.** It records the quantum-vulnerable cryptography a project uses, and `check` stops the release when that changes.

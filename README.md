@@ -7,8 +7,8 @@
 A large enough quantum computer could break RSA and elliptic-curve cryptography, which protect most websites, logins and software updates. No one knows when that will happen, but data copied today can be stored and opened later. NIST deprecates those algorithms after 2030 and disallows them after 2035, and on December 3, 2026 it [said a more aggressive timeline is coming](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security).
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.6.0 lock --secret-for 10   # writes crypto.lock
-npx --yes github:epiphany/quantum-preflight#v0.6.0 check .                # exit 1 stops the release
+npx --yes github:epiphany/quantum-preflight#v0.7.0 lock --secret-for 10   # writes crypto.lock
+npx --yes github:epiphany/quantum-preflight#v0.7.0 check .                # exit 1 stops the release
 ```
 
 ## crypto.lock
@@ -18,6 +18,7 @@ Commit it. From then on `check` stops when:
 | What happened | What it takes to pass |
 |---|---|
 | New or additional quantum-vulnerable cryptography | A post-quantum option, or a reason written in the lock |
+| A new cryptography library arrived, even inside another package | Update the lock, so a reviewer sees it |
 | Post-quantum protection was removed | Put it back, or update the lock |
 | A date passed | Replace it, or set `until`, one year ahead at most |
 | New ignore marks or ignore patterns | Update the lock, so a reviewer sees it |
@@ -57,7 +58,7 @@ Ed25519 is itself quantum-vulnerable, so the list gets its own entry in the lock
 Then, after reading the change:
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.6.0 sign --key ~/.ssh/id_ed25519   # writes crypto.lock.sig
+npx --yes github:epiphany/quantum-preflight#v0.7.0 sign --key ~/.ssh/id_ed25519   # writes crypto.lock.sig
 ```
 
 This is only as strong as what surrounds it:
@@ -65,12 +66,20 @@ This is only as strong as what surrounds it:
 - Use a key that needs a touch (`ssh-keygen -t ed25519-sk`) or a passphrase. An agent running as you can use any key you can use without one.
 - Someone who can change `crypto.signers` or the workflow can switch the check off. Require review of both, for example with a `CODEOWNERS` file, and make the job a required check.
 
+### Libraries
+
+Most cryptography is not in your own code. The scan reads your package manager's files and looks for known cryptography libraries, including the ones other packages bring in:
+
+npm, pnpm, Yarn, Bun, pip, Poetry, uv, PDM, Pipenv, Go modules, Cargo, Maven, Gradle, Bundler, Composer and NuGet.
+
+A library on the list can do RSA, elliptic-curve or Diffie-Hellman cryptography. Whether your project uses that part is for you to find out, so libraries do not affect the grade. The list is in [docs/libraries.js](docs/libraries.js), and additions are welcome.
+
 ### Past versions
 
 A key deleted last year is still in the repository. `history` reads every version of every file git holds:
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.6.0 history .          # or owner/name
+npx --yes github:epiphany/quantum-preflight#v0.7.0 history .          # or owner/name
 ```
 
 It stops on any secret or openable private key and names the commit that added it. Replace the secret first; rewriting history does not reach copies people already have. Once it is useless, put its ID and a note in `crypto.revoked`:
@@ -84,7 +93,7 @@ In GitHub Actions the checkout needs `fetch-depth: 0`. A partial clone is refuse
 ### Inventory
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.6.0 cbom . > cbom.json
+npx --yes github:epiphany/quantum-preflight#v0.7.0 cbom . > cbom.json
 ```
 
 This writes a cryptography bill of materials in CycloneDX 1.6, with every file and line. The web page can download one too.
@@ -117,19 +126,19 @@ python3 -m http.server -d docs 8000   # then open http://localhost:8000
 **On the command line** (Node 22 or newer, no dependencies):
 
 ```sh
-npx github:epiphany/quantum-preflight#v0.6.0 repo owner/name    # a whole GitHub repository
-npx github:epiphany/quantum-preflight#v0.6.0 repo .             # the folder you are in
-npx github:epiphany/quantum-preflight#v0.6.0 site example.com
-npx github:epiphany/quantum-preflight#v0.6.0 ssh host.example.com
-npx github:epiphany/quantum-preflight#v0.6.0 file server.crt ~/.ssh/id_ed25519.pub
-npx github:epiphany/quantum-preflight#v0.6.0 site example.com --strict   # fail a CI job on confirmed problems
+npx github:epiphany/quantum-preflight#v0.7.0 repo owner/name    # a whole GitHub repository
+npx github:epiphany/quantum-preflight#v0.7.0 repo .             # the folder you are in
+npx github:epiphany/quantum-preflight#v0.7.0 site example.com
+npx github:epiphany/quantum-preflight#v0.7.0 ssh host.example.com
+npx github:epiphany/quantum-preflight#v0.7.0 file server.crt ~/.ssh/id_ed25519.pub
+npx github:epiphany/quantum-preflight#v0.7.0 site example.com --strict   # fail a CI job on confirmed problems
 ```
 
 **On every push,** add this to a workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@v0.6.0
+- uses: epiphany/quantum-preflight@v0.7.0
   with:
     strict: 'false'   # 'true' fails the job
     sarif: 'true'     # Security tab; the job needs: security-events: write
@@ -144,7 +153,7 @@ Only check servers you run or are allowed to test.
 Run this in your project folder. Exit code 0 means go, 1 means stop, 2 means the check could not run.
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.6.0 check .
+npx --yes github:epiphany/quantum-preflight#v0.7.0 check .
 ```
 
 By default it stops on exposed secrets and things that are broken today. Use `--fail-on quantum` to also stop on quantum-vulnerable cryptography, or `--fail-on secrets` to stop on secrets only.
@@ -152,13 +161,13 @@ By default it stops on exposed secrets and things that are broken today. Use `--
 **Every git push** (on your own computer):
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.6.0 install-hook
+npx --yes github:epiphany/quantum-preflight#v0.7.0 install-hook
 ```
 
 **npm projects**, in `package.json`, so `npm run deploy` is checked first:
 
 ```json
-"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.6.0 check ." }
+"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.7.0 check ." }
 ```
 
 **GitHub Actions**, with your deploy job set to `needs: preflight`:
@@ -168,7 +177,7 @@ preflight:
   runs-on: ubuntu-latest
   steps:
     - uses: actions/checkout@v4
-    - uses: epiphany/quantum-preflight@v0.6.0
+    - uses: epiphany/quantum-preflight@v0.7.0
       with:
         fail-on: broken
         # signers: path/to/list   # only if it is not crypto.signers
@@ -181,7 +190,7 @@ preflight:
   image: node:22
   stage: test
   script:
-    - npx --yes github:epiphany/quantum-preflight#v0.6.0 check .
+    - npx --yes github:epiphany/quantum-preflight#v0.7.0 check .
 ```
 
 **Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.
@@ -234,7 +243,7 @@ When scanning code you do not trust, add `--no-ignore` so the project cannot hid
 ## Limits
 
 - This is a first check, not an audit. Finding nothing does not prove you are safe.
-- Text scanning cannot follow indirect library use.
+- Known cryptography libraries are found by name. It cannot tell which of their algorithms run, and it does not know every library.
 - It does not test VPNs or email yet.
 - The website scan reads at most 300 files of up to 300 KB each.
 - It implements no cryptography.

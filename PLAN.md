@@ -20,6 +20,7 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 - `docs/keyfile.js`: reads binary key files for both. `src/keyfile.js` adds Node's hashing to it.
 - `docs/`: static site. No server, accounts, tracking or uploads.
 - `docs/lock.js`: `crypto.lock` rules and the CycloneDX export. `src/signature.js` signs and verifies with ssh-keygen.
+- `docs/libraries.js`: finds known cryptography libraries in dependency lists.
 - `src/repo.js`: reads every text and key file in a folder or GitHub repository. It never runs anything from it.
 - `src/tls.js`: offers one key-exchange group with no key share and reads which group the server asks for. No cryptography is implemented.
 - No third-party packages, so there is little to audit.
@@ -36,8 +37,9 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 | 0.1 First release | Dec 2026 | Web check, repository scan, site check, file check, GitHub Action, tests | Code public, tests passing |
 | 0.2 Accuracy | Dec 2026 | Fewer false alarms, grades, SSH check, repository scan on the web, Security-tab results | Code public, tests passing |
 | 0.6 Lockfile | Dec 2026 | `crypto.lock`, signatures, binary key files, history scan, CycloneDX export | Code public, tests passing |
-| 0.7 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
-| 0.8 Specification | Apr 2027 | Lock format published as a specification | Used in 5 outside repositories |
+| 0.7 Libraries | Dec 2026 | Cryptography libraries in dependency lists, automatic releases | Code public, tests passing |
+| 0.8 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
+| 0.9 Specification | Apr 2027 | Lock format published as a specification | Used in 5 outside repositories |
 | 1.0 Trust | Sep 2027 | Outside review of the findings, accessibility audit | Review published |
 
 ## Earning recognition

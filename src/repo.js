@@ -4,13 +4,16 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import { isDependencyFile } from '../docs/libraries.js';
 import { decodeText } from '../docs/core.js';
 import { IGNORE_MARK } from '../docs/security.js';
 import { KEY_FILE, notOpened } from '../docs/keyfile.js';
-import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, summarise } from '../docs/report.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, scanLibraries, summarise } from '../docs/report.js';
 import { openKeyFile } from './keyfile.js';
 
 const MAX_BYTES = 1_000_000;
+// Lists of dependencies grow large in big projects. Beyond the usual limit only their libraries are read.
+const MAX_LIST_BYTES = 30_000_000;
 const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
 export function scanDirectory(root, { useIgnores = true } = {}) {
@@ -45,7 +48,14 @@ export function scanDirectory(root, { useIgnores = true } = {}) {
     let data = null;
     let problem = 'It could not be read from the disk.';
     try {
-      if (statSync(path).size <= MAX_BYTES) data = readFileSync(path);
+      const { size } = statSync(path);
+      if (size <= MAX_BYTES) data = readFileSync(path);
+      else if (size <= MAX_LIST_BYTES && isDependencyFile(file)) {
+        if (!skip) findings.push(...scanLibraries(file, decodeText(readFileSync(path))));
+        stats.scanned++;
+        if (skip) stats.ignoredFiles++;
+        return;
+      }
       else problem = 'It is larger than 1 MB.';
     } catch {
       // Unreadable files are counted as skipped.

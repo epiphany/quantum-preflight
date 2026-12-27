@@ -1,5 +1,6 @@
 // Shared by the command line and the web page: which files to read, and how to sum up the results.
 import { analyze, stripComments } from './core.js';
+import { libraryFindings } from './libraries.js';
 import { securityFindings } from './security.js';
 
 export const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'target', '.venv', 'venv', '__pycache__']);
@@ -27,6 +28,8 @@ const storedKey = (file, test) => ({ file, test, status: 'broken', secret: true,
   detail: 'Anyone who can read the repository, or its history, can copy it.',
   fix: 'Replace the key, then remove it from the repository and its history. A key used only in tests can stay if it protects nothing.' });
 
+export const scanLibraries = (file, text) => libraryFindings(file, text).map((f) => ({ file, test: TEST.test(file), confidence: 'high', ...f }));
+
 // Findings for one file of a repository.
 export function scanFile(file, text, ignored = false) {
   const test = TEST.test(file);
@@ -36,6 +39,7 @@ export function scanFile(file, text, ignored = false) {
       out.push(storedKey(file, test));
     } else if (!ignored && !PROSE.test(file)) out.push({ file, test, confidence: 'high', area: 'crypto', ...f });
   }
+  if (!ignored) out.push(...scanLibraries(file, text));
   // An ignore file never hides secrets or hidden characters.
   const security = securityFindings(file, text, stripComments(text, file), { codeRules: !ignored && !PROSE.test(file) });
   for (const f of security) {

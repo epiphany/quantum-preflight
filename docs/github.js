@@ -1,11 +1,13 @@
 // Scans a public GitHub repository from the browser.
 import { decodeText } from './core.js';
 import { KEY_FILE, notOpened, openKeyFile } from './keyfile.js';
+import { isDependencyFile } from './libraries.js';
 import { IGNORE_MARK } from './security.js';
-import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, summarise } from './report.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, scanLibraries, summarise } from './report.js';
 
 const MAX_FILES = 300;
 const MAX_BYTES = 300_000;
+const MAX_LIST_BYTES = 5_000_000;
 const BINARY = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|7z|jar|class|exe|dll|so|dylib|bin|woff2?|ttf|eot|mp[34]|mov|wasm)$/i;
 const ADDRESS = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
@@ -33,8 +35,9 @@ export async function scanGitHub(address, progress = () => {}) {
   const files = listing.tree.filter((e) => e.type === 'blob');
   const wanted = files.filter((e) => e.mode !== '120000' && !BINARY.test(e.path)
     && !e.path.split('/').slice(0, -1).some((part) => SKIP_DIRS.has(part)));
-  // Key files go first, so a large repository cannot push them past the limit.
-  const readable = wanted.filter((e) => e.size <= MAX_BYTES).sort((a, b) => KEY_FILE.test(b.path) - KEY_FILE.test(a.path));
+  // Key files and dependency lists go first, so a large repository cannot push them past the limit.
+  const first = ({ path }) => KEY_FILE.test(path) || isDependencyFile(path);
+  const readable = wanted.filter((e) => e.size <= (isDependencyFile(e.path) ? MAX_LIST_BYTES : MAX_BYTES)).sort((a, b) => first(b) - first(a));
   const chosen = readable.slice(0, MAX_FILES);
   let ignored = () => false;
   let ignorePatterns = [];
@@ -68,6 +71,7 @@ export async function scanGitHub(address, progress = () => {}) {
       scanned++;
       if (skip) ignoredFiles++;
       if (keys) return;
+      if (bytes.length > MAX_BYTES) return void (skip || findings.push(...scanLibraries(path, text)));
       silencedLines += text.split(IGNORE_MARK).length - 1;
       findings.push(...scanFile(path, text, skip));
     }));
