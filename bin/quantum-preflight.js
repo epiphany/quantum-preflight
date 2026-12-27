@@ -6,15 +6,21 @@ import { counts, summarise } from '../docs/report.js';
 import { checkSsh } from '../src/ssh.js';
 import { toSarif } from '../src/sarif.js';
 import { checkSite } from '../src/site.js';
-import { scanRepository } from '../src/repo.js';
+import { scanDirectory, scanRepository } from '../src/repo.js';
+import { blockers, installHook } from '../src/gate.js';
 
 const USAGE = `Quantum Preflight: is your encryption ready for quantum computers?
+
+  Before you deploy:
+  quantum-preflight check [folder]         (exit 1 stops the release)
+  quantum-preflight install-hook           (run that check before every git push)
 
   quantum-preflight repo owner/name        (a GitHub repository, or a folder: quantum-preflight repo .)
   quantum-preflight site example.com [more.example.org:8443]
   quantum-preflight ssh host.example.com[:22]
   quantum-preflight file server.crt id_ed25519.pub nginx.conf
 
+  --fail-on L  with check: secrets, broken (default), warning or quantum
   --json     machine-readable output
   --strict   exit 1 on confirmed problems outside test code (for CI)
   --no-ignore  with repo: disregard ignore files and marks (for code you do not trust)
@@ -25,12 +31,41 @@ Only check servers you run or are allowed to test.`;
 // Certificates and error messages come from strangers: keep control codes off the terminal.
 const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 
+// Fails closed: anything that stops the scan from happening also stops the release.
+function check(folder, values) {
+  const level = values['fail-on'] ?? 'broken';
+  const report = { target: folder, ...scanDirectory(folder, { useIgnores: !values['no-ignore'] }) };
+  if (!report.scanned) throw new Error(`no readable files in ${folder}, so nothing was checked`);
+  const stop = blockers(report.findings, level);
+  if (values.sarif) writeSarif(values.sarif, [report]);
+  if (values.json) console.log(JSON.stringify({ passed: !stop.length, failOn: level, ...report }, null, 2));
+  else {
+    for (const f of stop) {
+      console.log(`  ${clean(f.file)}: ${clean(f.title)}\n      ${clean(f.detail)}${f.fix ? `\n      Fix: ${clean(f.fix)}` : ''}`);
+    }
+    const others = report.findings.filter((f) => counts(f) && !stop.includes(f)).length;
+    console.log(`\nQuantum Preflight: ${stop.length ? `STOPPED, ${stop.length} to fix before release` : 'PASSED'} (${report.scanned} files, fail-on ${level})`);
+    if (others) console.log(`${others} lower-priority findings. See them with: quantum-preflight repo ${clean(folder)}`);
+  }
+  return stop.length ? 1 : 0;
+}
+
+function writeSarif(path, reports) {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  writeFileSync(path, JSON.stringify(toSarif(reports, version), null, 2));
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   });
   const [command, ...targets] = positionals;
+  if (!values.help && command === 'install-hook') {
+    console.log(`Installed ${installHook()}\nEvery git push is now checked first.`);
+    return 0;
+  }
+  if (!values.help && command === 'check') return check(targets[0] ?? '.', values);
   if (values.help || !['repo', 'site', 'ssh', 'file'].includes(command) || targets.length === 0) {
     console.log(USAGE);
     return values.help ? 0 : 2;
@@ -58,10 +93,7 @@ async function main() {
     }
   }
 
-  if (values.sarif) {
-    const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-    writeFileSync(values.sarif, JSON.stringify(toSarif(reports, version), null, 2));
-  }
+  if (values.sarif) writeSarif(values.sarif, reports);
 
   if (values.json) console.log(JSON.stringify(reports, null, 2));
   else {

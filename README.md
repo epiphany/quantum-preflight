@@ -53,6 +53,54 @@ The repository scan reads the latest version only, not history. It skips depende
 
 Only check servers you run or are allowed to test.
 
+## Check before you deploy
+
+Run this in your project folder. Exit code 0 means go, 1 means stop, 2 means the check could not run.
+
+```sh
+npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
+```
+
+By default it stops on exposed secrets and things that are broken today. Use `--fail-on quantum` to also stop on quantum-vulnerable cryptography, or `--fail-on secrets` to stop on secrets only.
+
+**Every git push** (on your own computer):
+
+```sh
+npx --yes github:epiphany/quantum-preflight#v0.5.0 install-hook
+```
+
+**npm projects**, in `package.json`, so `npm run deploy` is checked first:
+
+```json
+"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.5.0 check ." }
+```
+
+**GitHub Actions**, with your deploy job set to `needs: preflight`:
+
+```yaml
+preflight:
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@v4
+    - uses: epiphany/quantum-preflight@v0.5.0
+      with:
+        fail-on: broken
+```
+
+**GitLab CI**:
+
+```yaml
+preflight:
+  image: node:22
+  stage: test
+  script:
+    - npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
+```
+
+**Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.
+
+Folders such as `node_modules`, `dist` and `build` are skipped. To check built output, name it: `check dist`. A git hook can be bypassed with `--no-verify`, so also run the check in your pipeline.
+
 ## Reading the results
 
 | Grade | Meaning |

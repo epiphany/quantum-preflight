@@ -25,3 +25,6 @@ jobs:
         with:
           strict: 'true'
           sarif: 'true'
+      - uses: ./
+        with:
+          fail-on: broken

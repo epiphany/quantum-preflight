@@ -286,3 +286,27 @@ test('damage is only claimed when the bytes prove it', () => {
   assert.match(titles(line(ssh.subarray(0, 30))), /Damaged SSH key/);
   assert.equal(analyze('ssh-rsa AAAAB3NzaC1yc2E... user@host').findings.length, 0);
 });
+
+test('the deploy gate stops at the chosen level and never overwrites a hook', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'qp-gate-'));
+  const bin = join(import.meta.dirname, '../bin/quantum-preflight.js');
+  const run = (...args) => {
+    try { execFileSync('node', [bin, ...args], { cwd: dir, stdio: 'pipe' }); return 0; } catch (error) { return error.status; }
+  };
+  try {
+    assert.equal(run('check'), 2, 'an empty folder was not checked');
+    writeFileSync(join(dir, 'a.js'), "generateKeyPairSync('rsa')");
+    assert.equal(run('check'), 0);
+    assert.equal(run('check', '--fail-on', 'quantum'), 1);
+    assert.equal(run('check', '--fail-on', 'nonsense'), 2);
+    assert.equal(run('check', 'missing-folder'), 2);
+    writeFileSync(join(dir, 'b.env'), ['AKIA', 'Q7W3E9R2T5Y8U1I4'].join(''));
+    assert.equal(run('check', '--fail-on', 'secrets'), 1);
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    assert.equal(run('install-hook'), 0);
+    assert.match(readFileSync(join(dir, '.git/hooks/pre-push'), 'utf8'), /check \./);
+    assert.equal(run('install-hook'), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -18,7 +18,7 @@
     <nav aria-label="Main">
       <a href="#check">Check</a>
       <a href="#actions">What to do</a>
-      <a href="#terminal">Command line</a>
+      <a href="#terminal">Before you deploy</a>
       <a href="https://github.com/epiphany/quantum-preflight">GitHub</a>
     </nav>
   </div>
@@ -113,12 +113,14 @@
 </section>
 
 <section class="wrap" id="terminal">
-  <h2>Command line</h2>
-  <p>Scan a repository, or check a live website. Needs Node 22 or newer.</p>
-  <pre><code>git clone https://github.com/epiphany/quantum-preflight
-cd quantum-preflight
-node bin/quantum-preflight.js repo owner/name
-node bin/quantum-preflight.js site example.com</code></pre>
+  <h2>Check before you deploy</h2>
+  <p>Run this in your project folder. It stops the release if it finds an exposed secret or something broken. Needs Node 22 or newer.</p>
+  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 check .</code></pre>
+  <p>To run it automatically before every git push:</p>
+  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 install-hook</code></pre>
+  <p><a href="https://github.com/epiphany/quantum-preflight#check-before-you-deploy">Set it up in GitHub Actions, GitLab, npm and other pipelines</a></p>
+  <h3>Check a live website</h3>
+  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 site example.com</code></pre>
 </section>
 </main>
 
