@@ -1,0 +1,8 @@
+- id: quantum-preflight
+  name: Quantum Preflight
+  description: Stops a commit on secrets, unsafe settings and new quantum-vulnerable cryptography
+  entry: quantum-preflight check
+  args: [.]
+  language: node
+  pass_filenames: false
+  always_run: true

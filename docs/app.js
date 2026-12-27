@@ -7,7 +7,7 @@ import { scanGitHub } from './github.js';
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
-const VERSION = '0.9.1';
+const VERSION = '0.10.0';
 const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 

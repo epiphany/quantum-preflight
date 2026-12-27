@@ -14,7 +14,8 @@ import { checkSsh } from '../src/ssh.js';
 import { toSarif } from '../src/sarif.js';
 import { checkSite } from '../src/site.js';
 import { scanDirectory, scanRepository } from '../src/repo.js';
-import { blockers, installHook } from '../src/gate.js';
+import { blockers, gradeProblem, installHook } from '../src/gate.js';
+import { setup } from '../src/setup.js';
 import { assess } from '../src/comply.js';
 import { writePlan } from '../src/kit.js';
 import { RULEBOOKS } from '../docs/rules.js';
@@ -23,7 +24,8 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
 
   Before you deploy:
   quantum-preflight check [folder]         (exit 1 stops the release)
-  quantum-preflight install-hook           (run that check before every git push)
+  quantum-preflight setup [folder]         (add that check to your pipeline and deploy scripts; --print only shows it)
+  quantum-preflight install-hook           (run it before every git push)
 
   What is left to do for a post-quantum rulebook, how, and by when:
   quantum-preflight comply [folder] --for cnsa-2.0 [--out pqc-plan]    (or owner/name)
@@ -50,6 +52,7 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
   quantum-preflight file server.crt keystore.p12 id_ed25519.pub nginx.conf
 
   --fail-on L  with check: secrets, broken (default), warning or quantum
+  --min-grade G  with check: also stop below this grade, A to D
   --dates D    with lock: whose dates to use, from the rulebooks above (default: nist, 2035)
   --secret-for N  with lock or comply: how many years your data must stay secret
   --priority P    with comply: high (default) or rest, where a rulebook lets less important systems wait
@@ -85,7 +88,11 @@ async function inspect(folder, values) {
     advisories = { source: SOURCE, checkedAt: new Date().toISOString(), ...rest };
   }
   const { accepted = [], ...lock } = lockState(folder, report, values);
-  const stop = [...blockers(report.findings.filter((f) => !accepted.includes(f)), level), ...lock.problems];
+  const open = report.findings.filter((f) => !accepted.includes(f));
+  // Known flaws arrive after the scan, so the grade is worked out again. Accepted ones do not lower it.
+  const { grade } = summarise([...open]);
+  report.grade = grade;
+  const stop = [...blockers(open, level), ...lock.problems, ...(values['min-grade'] === undefined ? [] : gradeProblem(grade, values['min-grade']))];
   return { level, report, closed, lock, stop, advisories };
 }
 
@@ -102,7 +109,7 @@ function show(folder, values, { level, report, closed, lock, stop, advisories })
     }
     for (const f of closed.filter((c) => !stop.includes(c))) console.log(`  Not opened: ${clean(f.file)}: ${clean(f.detail)}`);
     const others = report.findings.filter((f) => counts(f) && !stop.includes(f)).length;
-    console.log(`\nQuantum Preflight: ${stop.length ? `STOPPED, ${stop.length} to fix before release` : 'PASSED'} (${report.scanned} files, fail-on ${level}${closed.length ? `, ${closed.length} key ${closed.length === 1 ? 'file' : 'files'} not opened` : ''})`);
+    console.log(`\nQuantum Preflight: ${stop.length ? `STOPPED, ${stop.length} to fix before release` : 'PASSED'} (${report.grade ? `grade ${report.grade}, ` : ''}${report.scanned} files, fail-on ${level}${closed.length ? `, ${closed.length} key ${closed.length === 1 ? 'file' : 'files'} not opened` : ''})`);
     if (advisories) console.log(clean(packageNote(advisories)));
     if (lock.summary) console.log(clean(lock.summary));
     for (const note of lock.notes) console.log(clean(note));
@@ -226,6 +233,21 @@ function history(target, values) {
   return solid.length ? 1 : 0;
 }
 
+async function setUp(folder, values) {
+  blockers([], values['fail-on']);
+  if (values['min-grade'] !== undefined) gradeProblem(null, values['min-grade']);
+  if (!statSync(folder).isDirectory()) throw new Error(`${folder} is not a folder`);
+  const { done, todo, notes, files } = setup(folder, { version: version(), write: !values.print, options: { 'fail-on': values['fail-on'], 'min-grade': values['min-grade'], advisories: values.advisories } });
+  if (done.length) console.log(`${values.print ? 'Would change' : 'Done'}:`);
+  for (const line of done) console.log(`  ${clean(line)}`);
+  for (const item of todo) console.log(`\nYou add this to ${clean(item.name)}: ${clean(item.where)}\n${item.lines.map((l) => `    ${l}`).join('\n')}`);
+  if (notes.length) console.log(`\n${notes.map(clean).join('\n')}`);
+  if (files.length && !values.print) console.log('\nLook over the changes with "git diff", then commit them.');
+  console.log('\nHow this project does today:');
+  if (await check(folder, { ...values, json: false, sarif: undefined })) console.log('Its deployments will stop until this is fixed.');
+  return 0;
+}
+
 function yearsFrom(values) {
   if (values['secret-for'] === undefined) return undefined;
   const years = Number(values['secret-for']);
@@ -298,7 +320,7 @@ function writeSarif(path, reports) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, 'secret-for': { type: 'string' }, signers: { type: 'string' }, key: { type: 'string' }, dates: { type: 'string' }, advisories: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-key': { type: 'string' }, 'max-age': { type: 'string' }, for: { type: 'string' }, priority: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, 'secret-for': { type: 'string' }, signers: { type: 'string' }, key: { type: 'string' }, dates: { type: 'string' }, advisories: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-key': { type: 'string' }, 'max-age': { type: 'string' }, for: { type: 'string' }, priority: { type: 'string' }, out: { type: 'string' }, 'min-grade': { type: 'string' }, print: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   });
   const [command, ...targets] = positionals;
   if (!values.help && command === 'install-hook') {
@@ -306,6 +328,7 @@ async function main() {
     return 0;
   }
   if (!values.help && command === 'check') return check(targets[0] ?? '.', values);
+  if (!values.help && command === 'setup') return setUp(targets[0] ?? '.', values);
   if (!values.help && command === 'comply') return comply(targets[0] ?? '.', values);
   if (!values.help && command === 'audit') return audit(targets[0] ?? '.', values);
   if (!values.help && command === 'seal') return seal(targets[0] ?? '.', values);

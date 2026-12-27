@@ -30,7 +30,7 @@ jobs:
       - if: steps.version.outputs.tag != ''
         run: |
           node --test
-          node bin/quantum-preflight.js check .
+          node bin/quantum-preflight.js check . --min-grade B
           node bin/quantum-preflight.js history .
   publish:
     needs: check

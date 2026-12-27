@@ -2,6 +2,16 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.10.0
+
+**One command adds it to your deployment.**
+
+- `setup` finds your deploy or build script, GitHub Actions and GitLab CI, and puts the check in front of the deployment. For CircleCI, Azure Pipelines, Bitbucket, Jenkins, Docker and pre-commit it prints the exact lines to add.
+- Run it again after an upgrade to update what it wrote. `--print` shows the changes without making them.
+- Works as a pre-commit hook.
+- `check` shows the grade, and `--min-grade` stops below the one you choose. The GitHub Action has a `min-grade` input.
+- This project has to earn at least a B from its own check, on every push and before every release.
+
 ## 0.9.1
 
 - `comply` no longer prints "by" without a date after an action that has none.

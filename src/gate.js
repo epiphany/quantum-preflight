@@ -15,7 +15,13 @@ export function blockers(findings, level = 'broken') {
   return findings.filter((f) => counts(f) && (f.secret ? 0 : RANK[f.status]) <= limit);
 }
 
-export const RUN = 'npx --yes github:epiphany/quantum-preflight#v0.9.1';
+// A grade is enough when it is the one asked for or better. No grade means nothing was recognised, which is not a problem.
+export function gradeProblem(grade, least) {
+  if (!/^[A-D]$/.test(least)) throw new Error('--min-grade must be A, B, C or D');
+  return grade && grade > least ? [{ status: 'broken', confidence: 'high', area: 'grade', file: 'This project', title: `Grade ${grade}, and ${least} is needed`, detail: 'The grade follows the most serious confirmed finding.', fix: 'See every finding with: quantum-preflight repo .' }] : [];
+}
+
+export const RUN = 'npx --yes github:epiphany/quantum-preflight#v0.10.0';
 
 export function installHook(cwd = '.') {
   const hooks = resolve(cwd, execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());
