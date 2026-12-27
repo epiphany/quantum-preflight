@@ -1,0 +1,10 @@
+// Publishes the static site in docs/ to Cloudflare.
+{
+  "name": "quantum-preflight",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./docs" },
+  "routes": [
+    { "pattern": "quantumpreflight.com", "custom_domain": true },
+    { "pattern": "www.quantumpreflight.com", "custom_domain": true }
+  ]
+}
