@@ -15,7 +15,7 @@ export function blockers(findings, level = 'broken') {
   return findings.filter((f) => counts(f) && (f.secret ? 0 : RANK[f.status]) <= limit);
 }
 
-export const RUN = 'npx --yes github:epiphany/quantum-preflight';
+export const RUN = 'npx --yes github:epiphany/quantum-preflight#v0.5.0';
 
 export function installHook(cwd = '.') {
   const hooks = resolve(cwd, execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());

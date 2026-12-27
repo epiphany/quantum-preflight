@@ -33,17 +33,17 @@ python3 -m http.server -d docs 8000   # then open http://localhost:8000
 ```sh
 npx github:epiphany/quantum-preflight repo owner/name    # a whole GitHub repository
 npx github:epiphany/quantum-preflight repo .             # the folder you are in
-npx github:epiphany/quantum-preflight site example.com
+npx github:epiphany/quantum-preflight#v0.5.0 site example.com
 npx github:epiphany/quantum-preflight ssh host.example.com
 npx github:epiphany/quantum-preflight file server.crt ~/.ssh/id_ed25519.pub
-npx github:epiphany/quantum-preflight site example.com --strict   # fail a CI job on confirmed problems
+npx github:epiphany/quantum-preflight#v0.5.0 site example.com --strict   # fail a CI job on confirmed problems
 ```
 
 **On every push,** add this to a workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@main
+- uses: epiphany/quantum-preflight@v0.5.0
   with:
     strict: 'false'   # 'true' fails the job
     sarif: 'true'     # Security tab; the job needs: security-events: write
@@ -58,7 +58,7 @@ Only check servers you run or are allowed to test.
 Run this in your project folder. Exit code 0 means go, 1 means stop, 2 means the check could not run.
 
 ```sh
-npx --yes github:epiphany/quantum-preflight check .
+npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
 ```
 
 By default it stops on exposed secrets and things that are broken today. Use `--fail-on quantum` to also stop on quantum-vulnerable cryptography, or `--fail-on secrets` to stop on secrets only.
@@ -72,7 +72,7 @@ npx --yes github:epiphany/quantum-preflight install-hook
 **npm projects**, in `package.json`, so `npm run deploy` is checked first:
 
 ```json
-"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight check ." }
+"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.5.0 check ." }
 ```
 
 **GitHub Actions**, with your deploy job set to `needs: preflight`:
@@ -82,7 +82,7 @@ preflight:
   runs-on: ubuntu-latest
   steps:
     - uses: actions/checkout@v4
-    - uses: epiphany/quantum-preflight@main
+    - uses: epiphany/quantum-preflight@v0.5.0
       with:
         fail-on: broken
 ```
@@ -94,7 +94,7 @@ preflight:
   image: node:22
   stage: test
   script:
-    - npx --yes github:epiphany/quantum-preflight check .
+    - npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
 ```
 
 **Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.

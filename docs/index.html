@@ -115,12 +115,12 @@
 <section class="wrap" id="terminal">
   <h2>Check before you deploy</h2>
   <p>Run this in your project folder. It stops the release if it finds an exposed secret or something broken. Needs Node 22 or newer.</p>
-  <pre><code>npx --yes github:epiphany/quantum-preflight check .</code></pre>
+  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 check .</code></pre>
   <p>To run it automatically before every git push:</p>
   <pre><code>npx --yes github:epiphany/quantum-preflight install-hook</code></pre>
   <p><a href="https://github.com/epiphany/quantum-preflight#check-before-you-deploy">Set it up in GitHub Actions, GitLab, npm and other pipelines</a></p>
   <h3>Check a live website</h3>
-  <pre><code>npx --yes github:epiphany/quantum-preflight site example.com</code></pre>
+  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 site example.com</code></pre>
 </section>
 </main>
 
