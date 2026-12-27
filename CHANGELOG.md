@@ -2,6 +2,15 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.11.0
+
+**The website now shows the way out, not only the problems.**
+
+- After a scan, the site lists what to do in order: where it is, what to change, example code for your software, and how to prove it worked. It also names what a scan cannot see.
+- Choose the rules to follow, from NIST to CNSA 2.0, and the steps change with them.
+- `comply` writes the same examples into its plan. The site and the command line now share one source.
+- New steps for Go and Python signatures, and for certificates and key files.
+
 ## 0.10.0
 
 **One command adds it to your deployment.**

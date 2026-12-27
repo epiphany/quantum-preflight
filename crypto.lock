@@ -34,7 +34,7 @@
       "docs/index.html",
       "docs/libraries.js",
       "src/ssh.js",
-      "src/comply.js",
+      "docs/plan.js",
       "docs/rules.js"
     ]
   }

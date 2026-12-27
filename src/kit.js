@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { counts } from '../docs/report.js';
 import { deadline, useName, usesOf } from '../docs/lock.js';
 import { RULEBOOKS, accepts } from '../docs/rules.js';
-import { guidance } from './comply.js';
+import { guidance } from '../docs/plan.js';
 
 const YEAR = 365.25 * 86_400_000;
 const day = (date) => date.toISOString().slice(0, 10);
@@ -121,7 +121,8 @@ const SHOWN = 10;
 export function toMarkdown(result, rows, { target, today }) {
   const { actions } = result;
   const block = (a) => [`### ${plain(a.title)}`, '', ...(a.due ? [`**${a.state === 'overdue' ? 'Do now' : 'By'}${a.state === 'overdue' && a.due < today ? `: this was due ${a.due}` : a.state === 'overdue' ? '' : ` ${a.due}`}.** ${plain(a.why ?? '')}`.trim(), ''] : []),
-    ...(a.how ?? []).map((h) => `- ${plain(h)}`), ...(a.proof ? ['', `Proof: ${plain(a.proof)}`] : []),
+    ...(a.how ?? []).map((h) => `- ${plain(h)}`),
+    ...(a.examples ?? []).flatMap((e) => ['', `${plain(e.name)}:`, '', ...e.code.split('\n').map((l) => `    ${l}`)]), ...(a.proof ? ['', `Proof: ${plain(a.proof)}`] : []), ...(a.commands?.length ? ['', ...a.commands.map((c) => `    ${c}`)] : []),
     ...(a.where?.length ? ['', 'Where:', '', ...a.where.slice(0, SHOWN).map((w) => `- ${plain(w)}`), ...(a.where.length > SHOWN ? [`- and ${a.where.length - SHOWN} more in inventory.csv`] : [])] : []), ''];
   const group = (title, states, intro) => {
     const list = actions.filter((a) => states.includes(a.state));

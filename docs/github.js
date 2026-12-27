@@ -5,6 +5,8 @@ import { KEY_FILE, notOpened, openKeyFile } from './keyfile.js';
 import { isDependencyFile } from './libraries.js';
 import { IGNORE_MARK } from './security.js';
 import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, scanLibraries, summarise } from './report.js';
+import { LOCK_FILE, parseLock } from './lock.js';
+import { isGate } from './plan.js';
 import { readTar } from './tar.js';
 
 // The same limits as the command line.
@@ -21,7 +23,7 @@ const wants = (path, size) => inScope(path) && size <= (isDependencyFile(path) ?
 // Collects the findings of a repository, file by file.
 function collector() {
   const findings = [];
-  const stats = { scanned: 0, ignoredFiles: 0, silencedLines: 0, ignorePatterns: [], notRead: 0, failed: 0 };
+  const stats = { scanned: 0, ignoredFiles: 0, silencedLines: 0, ignorePatterns: [], notRead: 0, failed: 0, gate: false, lock: null };
   let ignored = () => false;
   return {
     stats, findings,
@@ -46,6 +48,8 @@ function collector() {
       if (skip) stats.ignoredFiles++;
       if (keys) return;
       if (bytes.length > MAX_BYTES) return void (skip || findings.push(...scanLibraries(path, text)));
+      if (isGate(path, text)) stats.gate = true;
+      if (path === LOCK_FILE) try { stats.lock = parseLock(text); } catch { /* Counts as not having one. */ }
       stats.silencedLines += text.split(IGNORE_MARK).length - 1;
       findings.push(...scanFile(path, text, skip));
     },

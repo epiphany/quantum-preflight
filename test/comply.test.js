@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign, verify } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { RULEBOOKS, accepts } from '../docs/rules.js';
-import { assess } from '../src/comply.js';
+import { assess, examples } from '../docs/plan.js';
 import { parseCsv, toCsv } from '../src/kit.js';
+import { counts, scanFile } from '../docs/report.js';
 import { scanDirectory } from '../src/repo.js';
 
 const now = new Date('2026-12-27');
@@ -48,6 +50,32 @@ test('the same code gets different answers from different rulebooks', () => {
   assert.equal(run({ rule: 'uk', high: false }).policy.exchangeBy, '2035-12-31');
   assert.equal(state(run({ rule: 'uk' }), 'LIFETIME'), 'todo');
   assert.ok(nist.actions.filter((a) => a.state === 'confirm').length >= 8, 'what a scan cannot see is always listed');
+});
+
+test('examples match the software and the rulebook, and the Node.js one runs', async (t) => {
+  const code = (kind, file, rule) => examples(kind, [file], RULEBOOKS[rule]).map((e) => e.code).join();
+  assert.match(code('exchange', 'nginx.conf', 'nist'), /ssl_ecdh_curve X25519MLKEM768:X25519;/);
+  assert.match(code('exchange', 'nginx.conf', 'cnsa-2.0'), /ssl_ecdh_curve SecP384r1MLKEM1024:secp384r1;/);
+  assert.match(code('signature', 'a.go', 'cnsa-2.0'), /MLDSA87/);
+  assert.equal(code('signature', 'a.unknown', 'nist'), '');
+  // What is recommended must itself pass the check, whichever rulebook it is for.
+  for (const file of ['nginx.conf', 'httpd.conf', 'sshd_config', 'a.go', 'a.js', 'a.py', 'A.java']) {
+    for (const id of Object.keys(RULEBOOKS)) for (const kind of ['exchange', 'signature']) {
+      const bad = scanFile(file, code(kind, file, id)).filter((f) => counts(f) && f.status === 'broken');
+      assert.deepEqual(bad, [], `${file} ${id} ${kind}`);
+    }
+  }
+  try { generateKeyPairSync('ml-dsa-65'); } catch { return t.skip('needs a Node.js with ML-DSA'); }
+  for (const id of ['nist', 'cnsa-2.0']) {
+    const body = code('signature', 'a.js', id).replace(/^import .*$/m, '');
+    const run = new Function('generateKeyPairSync', 'sign', 'verify', 'message', `${body}\nreturn valid;`);
+    assert.equal(run(generateKeyPairSync, sign, verify, Buffer.from('x')), true);
+  }
+});
+
+test('advice for certificates does not send a public website to ML-DSA', () => {
+  const report = { findings: [{ file: 'tls/site.pem', area: 'crypto', status: 'vulnerable', confidence: 'high', title: 'Certificate 1 key. RSA 2048-bit: a large quantum computer could break this' }] };
+  assert.match(assess(report, { now }).actions.find((a) => a.id === 'SIGNATURE').how.join(), /Browsers do not accept/);
 });
 
 test('the plan is written, and keeps what people add', () => {

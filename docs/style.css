@@ -92,6 +92,16 @@ textarea { resize:vertical; } input[type=text] { flex:1 1 14rem; margin:0; }
 .finding h4 { font-size:1rem; line-height:1.5; font-stretch:100%; } .finding .tag { flex:none; max-width:9rem; text-align:right; }
 .finding p { margin-top:.25rem; max-width:48rem; } .fix::before { content:"Fix: "; font-weight:650; }
 
+.steps { margin:1.75rem 0 2.25rem; } .steps + h3 { margin-bottom:.75rem; }
+.steps > h3, .steps + h3 { font-size:1.3rem; } .steps label { display:block; max-width:22rem; margin:1rem 0 1.25rem; font-weight:650; font-size:.95rem; } .steps select { font-weight:400; }
+.steps ol { counter-reset:step; } .steps details { border-top:1px solid var(--rule); } .steps > details { border-bottom:1px solid var(--rule); }
+.steps summary { display:flex; align-items:baseline; gap:.9rem; padding:.9rem 0; font-weight:650; font-size:1.0625rem; cursor:pointer; list-style:none; } .steps summary::-webkit-details-marker { display:none; }
+.steps summary::before { flex:none; width:1.5rem; color:var(--act); } .steps ol summary::before { counter-increment:step; content:counter(step); } .steps > details summary::before { content:"+"; } .steps > details[open] summary::before { content:"\2212"; }
+.steps summary:hover span:first-child { text-decoration:underline; text-underline-offset:.25em; } .steps summary .tag { flex:none; margin-left:auto; color:var(--muted); font-size:.95rem; } .steps summary .late { color:var(--act); }
+.steps details > :not(summary) { margin-left:2.4rem; } .steps details > :last-child:not(summary) { margin-bottom:1.5rem; }
+.steps h5 { margin:1.1rem 0 .2rem; font-size:.95rem; font-weight:650; line-height:1.5; } .steps ul { list-style:disc; padding-left:1.1rem; } .steps ul, .steps p { max-width:48rem; overflow-wrap:anywhere; } .steps .terminal { margin-top:.5rem; }
+.steps > .small { margin-top:1rem; }
+
 .stages { display:grid; grid-template-columns:repeat(4, 1fr); margin-top:3rem; }
 .stages li { --at:var(--green); position:relative; padding:3rem 2rem 0 0; }
 .stages li:last-child { --at:var(--act); }

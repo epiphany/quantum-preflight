@@ -16,7 +16,7 @@ import { checkSite } from '../src/site.js';
 import { scanDirectory, scanRepository } from '../src/repo.js';
 import { blockers, gradeProblem, installHook } from '../src/gate.js';
 import { setup } from '../src/setup.js';
-import { assess } from '../src/comply.js';
+import { assess, isGate } from '../docs/plan.js';
 import { writePlan } from '../src/kit.js';
 import { RULEBOOKS } from '../docs/rules.js';
 
@@ -265,7 +265,7 @@ function comply(target, values) {
   let gate = false;
   const report = scanRepository(target, { useIgnores: !values['no-ignore'], onFile: (file, text) => {
     if (file === LOCK_FILE) lock = parseLock(text);
-    if (/^(?:\.github\/workflows\/[^/]+|\.gitlab-ci\.yml|\.circleci\/config\.yml|azure-pipelines\.yml|bitbucket-pipelines\.yml|Jenkinsfile)$/.test(file) && /quantum-preflight/.test(text)) gate = true;
+    if (isGate(file, text)) gate = true;
   } });
   if (!report.scanned) throw new Error(`no readable files in ${target}, so nothing was checked`);
   const result = assess(report, { rule, high: values.priority !== 'rest', lock, secretForYears, gate });

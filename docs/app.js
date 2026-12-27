@@ -1,13 +1,15 @@
 import { analyze, decodeText } from './core.js';
 import { POLICIES, deadline, formatLock, makeLock, toCbom } from './lock.js';
 import { openKeyFile } from './keyfile.js';
+import { assess } from './plan.js';
 import { summarise } from './report.js';
+import { RULEBOOKS } from './rules.js';
 import { scanGitHub } from './github.js';
 
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
-const VERSION = '0.10.0';
+const VERSION = '0.11.0';
 const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 
@@ -18,7 +20,68 @@ function element(tag, text, className) {
   return node;
 }
 
-function show(target, report, note = '') {
+const written = (date) => new Date(date).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+const plainList = (items) => {
+  const list = element('ul');
+  list.append(...items.map((text) => element('li', text)));
+  return list;
+};
+const PLACES = 5;
+
+function stepBody(action) {
+  const out = [];
+  if (action.where.length) out.push(element('h5', 'Where'), plainList([...action.where.slice(0, PLACES), ...(action.where.length > PLACES ? [`and ${action.where.length - PLACES} more, listed below`] : [])]));
+  if (action.how.length) out.push(element('h5', 'What to change'), plainList(action.how));
+  for (const { name, code } of action.examples) out.push(element('h5', `Example for ${name}`), codeBox(code));
+  if (action.proof) out.push(element('h5', 'How to prove it worked'), element('p', action.proof));
+  if (action.commands.length) out.push(codeBox(action.commands.join('\n')));
+  return out;
+}
+
+// The way out, in order: the same plan the comply command writes. "file" names what was pasted or opened; without it, this is a repository.
+function steps(report, file) {
+  const box = element('section', '', 'steps');
+  const known = file ? { ...report, findings: report.findings.map((f) => ({ area: 'crypto', confidence: 'high', ...f, file })) } : report;
+  const draw = (rule) => {
+    const { actions } = assess(known, { rule, lock: report.lock ?? null, gate: report.gate, all: true });
+    const todo = actions.filter((a) => ['overdue', 'todo'].includes(a.state) && (!file || a.where.length));
+    if (!todo.some((a) => a.where.length)) return box.replaceChildren();
+    const label = element('label', 'Rules to follow');
+    const choice = element('select');
+    for (const [id, book] of Object.entries(RULEBOOKS)) choice.append(new Option(book.name, id, false, id === rule));
+    choice.addEventListener('change', () => { draw(choice.value); box.querySelector('select')?.focus(); });
+    label.append(choice);
+    const list = element('ol');
+    for (const [i, action] of todo.entries()) {
+      const step = element('details');
+      step.open = i === 0;
+      const line = element('summary');
+      line.append(element('span', action.title), element('span', action.state === 'overdue' ? 'Do now' : action.due ? `By ${new Date(action.due).toLocaleDateString('en', { year: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'To do', `tag${action.state === 'overdue' ? ' late' : ''}`));
+      step.append(line, ...stepBody(file ? { ...action, where: [] } : action));
+      const item = element('li');
+      item.append(step);
+      list.append(item);
+    }
+    const unseen = element('details');
+    unseen.append(element('summary', 'What this scan cannot see'), ...actions.filter((a) => a.state === 'confirm').flatMap((a) => [element('h5', a.title), ...a.how.map((h) => element('p', h))]));
+    const dates = element('p', 'Dates assume nothing has to stay secret for years. If yours does, key exchange has to change sooner. ', 'small');
+    const link = element('a', 'Work out your date');
+    link.href = '#dates';
+    dates.append(link);
+    box.replaceChildren(element('h3', 'What to do, in order'), label, list, unseen, dates);
+  };
+  draw('nist');
+  return box;
+}
+
+// Pasted text has no file name, so the settings in it say which software it belongs to.
+const SOFTWARE = [
+  [/ssl_(?:protocols|ciphers|ecdh_curve)/, 'nginx.conf'], [/SSL(?:Protocol|CipherSuite|OpenSSLConfCmd)/, 'httpd.conf'],
+  [/^\s*(?:KexAlgorithms|HostKeyAlgorithms)\b/m, 'sshd_config'], [/^(?:ssh|ecdsa)-/, 'authorized_keys'], [/-----BEGIN (?:CERTIFICATE|PUBLIC KEY)/, 'key.pem'],
+];
+const guessFile = (text) => SOFTWARE.find(([pattern]) => pattern.test(text))?.[1] ?? 'pasted text';
+
+function show(target, report, note = '', file = '') {
   target.replaceChildren();
   const stopped = report.findings.some((f) => f.status === 'private');
   const heading = stopped ? 'Stop: that was a private key' : report.verdict;
@@ -27,6 +90,10 @@ function show(target, report, note = '') {
   else top.textContent = heading;
   target.append(top);
   if (note) target.append(element('p', note, 'small'));
+  if (!stopped) {
+    const plan = steps(report, file);
+    if (plan.childElementCount) target.append(plan, element('h3', 'Everything found'));
+  }
   for (const f of report.findings.slice(0, SHOWN)) {
     const card = element('article', '', `finding ${f.status}`);
     const tags = [LABELS[f.status], f.confidence === 'low' && 'possible', f.test && 'test code'].filter(Boolean);
@@ -60,11 +127,11 @@ function downloads(target, report) {
   target.querySelector('.grade').after(row);
 }
 
-function run() {
+function run(name = '') {
   if (!input.value.trim()) return result.replaceChildren(element('p', 'Paste something first.'));
   const report = summarise(analyze(input.value).findings);
   if (report.findings.some((f) => f.status === 'private')) input.value = '';
-  show(result, report);
+  show(result, report, '', name || guessFile(input.value));
 }
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
@@ -87,7 +154,7 @@ for (const [i, tab] of tabs.entries()) {
   });
 }
 
-document.getElementById('run').addEventListener('click', run);
+document.getElementById('run').addEventListener('click', () => run());
 document.getElementById('example').addEventListener('click', () => {
   input.value = [
     '# A typical web server configuration',
@@ -106,10 +173,10 @@ document.getElementById('file').addEventListener('change', async (event) => {
   const keys = await openKeyFile(bytes, { filename: file.name });
   if (keys) {
     input.value = '';
-    return show(result, summarise(keys.findings), file.name);
+    return show(result, summarise(keys.findings), file.name, file.name);
   }
   input.value = decodeText(bytes);
-  run();
+  run(file.name);
 });
 
 document.getElementById('repo-form').addEventListener('submit', async (event) => {
@@ -147,9 +214,8 @@ function showDate() {
   document.getElementById('years-out').textContent = secretForYears ? span : 'no time at all';
   const due = deadline('exchange', { ...POLICIES[policy.value], secretForYears });
   const late = due < new Date().toISOString().slice(0, 10);
-  const written = new Date(due).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const big = document.getElementById('due');
-  big.textContent = written;
+  big.textContent = written(due);
   big.classList.toggle('late', late);
   const end = POLICIES[policy.value].exchangeBy.slice(0, 4);
   document.getElementById('due-text').textContent = late
@@ -164,7 +230,7 @@ showDate();
 
 // ---------- copy buttons ----------
 
-for (const pre of navigator.clipboard ? document.querySelectorAll('.commands pre') : []) {
+function withCopy(pre) {
   const box = element('div', '', 'code');
   const button = element('button', 'Copy', 'button');
   button.type = 'button';
@@ -175,4 +241,12 @@ for (const pre of navigator.clipboard ? document.querySelectorAll('.commands pre
   });
   pre.replaceWith(box);
   box.append(pre, button);
+  return box;
 }
+function codeBox(text) {
+  const pre = element('pre', '', 'terminal');
+  pre.tabIndex = 0;
+  pre.append(element('code', text));
+  return navigator.clipboard ? withCopy(pre) : pre;
+}
+if (navigator.clipboard) document.querySelectorAll('.commands pre').forEach(withCopy);
