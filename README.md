@@ -10,18 +10,19 @@ A large enough quantum computer could break RSA and elliptic-curve cryptography,
 
 | | Web page | Command line |
 |---|---|---|
-| Whole GitHub repository or folder | No | Yes |
+| Whole GitHub repository | Public ones | Yes, and local folders |
 | Certificates and public keys | Yes | Yes |
 | SSH public keys | Yes | Yes |
 | Server settings and code snippets | Yes | Yes |
 | Live website: post-quantum key exchange and certificate chain | No (browsers can't) | Yes |
+| SSH server: offered algorithms | No (browsers can't) | Yes |
 | Plain-language advice for people and small businesses | Yes | |
 
 Also flags P-256 certificate authorities, which [Chrome plans to stop trusting](https://blog.google/security/keeping-https-connections-safe-in-chrome/) for public websites on March 15, 2027.
 
 ## Use it
 
-**In a browser:** open `docs/index.html` through any static web server, or publish the `docs` folder with GitHub Pages. Everything runs on your device; the page's security policy blocks it from sending data.
+**In a browser:** open `docs/index.html` through any static web server, or publish the `docs` folder with GitHub Pages. Checking happens on your device. The page's security policy only lets it connect to GitHub, to download a repository you ask it to scan.
 
 ```sh
 python3 -m http.server -d docs 8000   # then open http://localhost:8000
@@ -33,8 +34,9 @@ python3 -m http.server -d docs 8000   # then open http://localhost:8000
 npx github:epiphany/quantum-preflight repo owner/name    # a whole GitHub repository
 npx github:epiphany/quantum-preflight repo .             # the folder you are in
 npx github:epiphany/quantum-preflight site example.com
+npx github:epiphany/quantum-preflight ssh host.example.com
 npx github:epiphany/quantum-preflight file server.crt ~/.ssh/id_ed25519.pub
-npx github:epiphany/quantum-preflight site example.com --strict   # fail a CI job
+npx github:epiphany/quantum-preflight site example.com --strict   # fail a CI job on confirmed problems
 ```
 
 **On every push,** add this to a workflow:
@@ -44,18 +46,34 @@ npx github:epiphany/quantum-preflight site example.com --strict   # fail a CI jo
 - uses: epiphany/quantum-preflight@main
   with:
     strict: 'false'   # 'true' fails the job
+    sarif: 'true'     # Security tab; the job needs: security-events: write
 ```
 
 The repository scan reads the latest version only, not history. It skips dependency and build folders, binary files and files over 1 MB. In documentation and lock files it reports only private keys.
 
 Only check servers you run or are allowed to test.
 
+## Reading the results
+
+| Grade | Meaning |
+|---|---|
+| A | Post-quantum protection seen, no problems found |
+| B | Only possible issues, or issues in test code |
+| C | Quantum-vulnerable cryptography in use |
+| D | Something outdated or unsafe today |
+| F | A private key is exposed |
+
+A finding is marked **possible** when only an algorithm's name appears. Comments are ignored. Test and example folders do not affect the grade or `--strict`, except that they are still listed.
+
+To silence a finding you have checked, put `quantum-preflight-ignore` on that line, or list paths in `.quantumpreflightignore` (`*` and `**` work). Neither hides a private key.
+
 ## Limits
 
 - It looks for cryptography problems only. For other security bugs, also use GitHub's code scanning and Dependabot.
 - This is a first check, not an audit. Finding nothing does not prove you are safe.
-- Text scanning matches names. It can miss indirect library use and can flag comments.
-- It does not test SSH servers, VPNs or email yet.
+- Text scanning cannot follow indirect library use.
+- It does not test VPNs or email yet.
+- The website scan reads at most 300 files of up to 300 KB each.
 - It implements no cryptography.
 
 ## Project

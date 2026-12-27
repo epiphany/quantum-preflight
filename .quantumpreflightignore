@@ -1,0 +1,5 @@
+# These files define the detection rules and explain them, so they name every algorithm.
+docs/app.js
+docs/core.js
+docs/index.html
+src/ssh.js

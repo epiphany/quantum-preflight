@@ -143,7 +143,8 @@ export function analyzeCertificate(der, { label = 'Certificate', now = new Date(
   const [, notAfter] = children(validity.body);
   const t = String.fromCharCode(...notAfter.body);
   const full = notAfter.tag === 0x17 ? (Number(t.slice(0, 2)) < 50 ? '20' : '19') + t : t;
-  const expires = new Date(`${full.slice(0, 4)}-${full.slice(4, 6)}-${full.slice(6, 8)}T00:00:00Z`);
+  const [y, mo, d, h, mi] = [[0, 4], [4, 6], [6, 8], [8, 10], [10, 12]].map(([a, b]) => full.slice(a, b));
+  const expires = new Date(`${y}-${mo}-${d}T${h}:${mi}:00Z`);
   if (expires < now) {
     out.push(finding('broken', `${label} has expired`, `It expired on ${expires.toISOString().slice(0, 10)}.`, 'Renew it.'));
   }
@@ -191,45 +192,112 @@ function sshFinding(type, data) {
 
 // ---------- config files and code ----------
 
+const HASH_STYLE = new Set(['py', 'rb', 'sh', 'bash', 'zsh', 'yml', 'yaml', 'toml', 'conf', 'cfg', 'ini', 'pl', 'r', 'tf', 'env', 'properties', 'dockerfile']);
+const C_STYLE = new Set(['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'java', 'kt', 'kts', 'scala', 'go', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'swift', 'm', 'dart', 'php']);
+
+// Blanks out comments, keeping strings (algorithm names live there) and line numbers.
+export function stripComments(text, filename = '') {
+  const base = filename.split('/').pop().toLowerCase();
+  const ext = base.includes('.') ? base.split('.').pop() : base;
+  const slash = C_STYLE.has(ext);
+  const hash = HASH_STYLE.has(ext) || ext === 'php' || /(^|_)config$/.test(base) || base === 'nginx';
+  if (ext === 'html' || ext === 'xml') return text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+  if (!slash && !hash) return text.replace(/^[ \t]*(?:#|\/\/).*$/gm, '');
+  if (ext === 'py') text = text.replace(/^([ \t]*)[rRbBuU]?("""|''')[\s\S]*?\2/gm, (c) => c.replace(/[^\n]/g, ' '));
+
+  // In these languages a single quote is not always the start of a string.
+  const quotes = ['rs', 'swift'].includes(ext) ? '"' : '"\'`';
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      out += c;
+      if (c === '\\') out += text[++i] ?? '';
+      else if (c === quote || (c === '\n' && quote !== '`')) quote = '';
+    } else if (c === '\\') {
+      out += c + (text[++i] ?? '');
+    } else if (quotes.includes(c)) {
+      quote = c;
+      out += c;
+    } else if ((slash && c === '/' && text[i + 1] === '/') || (hash && c === '#' && (i === 0 || /\s/.test(text[i - 1])))) {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (slash && c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, ' ');
+      i = stop - 1;
+    } else out += c;
+  }
+  return out;
+}
+
 const SAFE_RULES = [
   [/X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024|mlkem768x25519(?:-sha256)?|mlkem\d+nistp\d+(?:-sha\d+)?|sntrup761x25519(?:-sha512)?(?:@openssh\.com)?/gi, 'Hybrid post-quantum key exchange'],
   [/\b(?:ML-?KEM|ML-?DSA|SLH-?DSA)(?:-[A-Za-z0-9-]+)?\b/gi, 'NIST post-quantum algorithm'],
 ];
 
+const FIX_OLD_TLS = 'Allow TLS 1.2 and 1.3 only.';
+const FIX_OLD_ALG = 'Use SHA-256 or better, and AES-GCM or ChaCha20. A checksum that protects nothing can stay.';
+
+// "usage" matches code or settings that really use the algorithm. "mention" only matches the name.
 const RULES = [
-  [/\bSSLv[23]\b|\bTLSv1(?:\.[01])?(?![.\d])/g, 'broken', 'Old SSL/TLS version', 'Allow TLS 1.2 and 1.3 only.'],
-  [/\b(?:MD5|SHA-?1|RC4|3DES|DES-CBC3)(?![A-Za-z0-9])/gi, 'broken', 'Outdated algorithm', 'Replace with SHA-256 or better, and AES or ChaCha20.'],
-  [/\bRSA\b|\bssh-rsa\b|\bRS(?:256|384|512)\b|\bPS(?:256|384|512)\b/gi, 'vulnerable', 'RSA', FIX_SIGN],
-  [/\bECDSA\b|\bES(?:256K?|384|512)\b|\bEd(?:25519|448|DSA)\b|\bsecp(?:256|384|521)[rk]1\b|\bprime256v1\b/gi, 'vulnerable', 'Elliptic-curve signatures or keys', FIX_SIGN],
-  [/\bECDHE?\b|\bX25519\b|\bX448\b|\bcurve25519(?:-sha256)?\b|\bDHE\b|\bDiffie[- ]?Hellman\b|\bssl_ecdh_curve\b/gi, 'vulnerable', 'Classical key exchange', FIX_KEX],
+  { status: 'broken', title: 'Old SSL/TLS version', fix: FIX_OLD_TLS,
+    usage: /(?:ssl_protocols|SSLProtocol|MinProtocol|minVersion|ssl_version|min_version)\b.*(?:SSLv[23]|TLSv1(?:\.[01])?(?![.\d])|TLS1_[01]?(?:_VERSION)?\b)|\bPROTOCOL_TLSv1(?:_1)?\b|\bVersionTLS1[01]\b|\bTLSVersion\.TLSv1(?:_1)?\b/i,
+    mention: /\bSSLv[23]\b|\bTLSv1(?:\.[01])?(?![.\d])/ },
+  { status: 'broken', title: 'Outdated algorithm', fix: FIX_OLD_ALG,
+    usage: /createHash\(\s*['"](?:md5|sha-?1)['"]|hashlib\.(?:md5|sha1)\(|MessageDigest\.getInstance\(\s*"(?:MD5|SHA-?1)"|\b(?:md5|sha1)\.(?:New|Sum)\(|\b(?:MD5|SHA1)\.Create\(|createCipher(?:iv)?\(\s*['"](?:des|rc4)|Cipher\.getInstance\(\s*"(?:DES|DESede|RC4)\b|ssl_ciphers\b.*(?:RC4|3DES|DES-CBC3|MD5)/i,
+    mention: /\b(?:MD5|SHA-?1|RC4|3DES|DES-CBC3)(?![A-Za-z0-9])/i },
+  { status: 'vulnerable', title: 'RSA', fix: FIX_SIGN,
+    usage: /generateKeyPair(?:Sync)?\(\s*['"]rsa(?:-pss)?['"]|\brsa\.generate_private_key\(|\bRSA\.generate\(|\brsa\.GenerateKey\(|getInstance\(\s*"RSA|\bRSA\.Create\(|RSACryptoServiceProvider|RsaPrivateKey::new|RSA_generate_key|\bgenrsa\b|-newkey\s+rsa\b|ssh-keygen\b.*-t\s+rsa\b|['"](?:RS|PS)(?:256|384|512)['"]|['"]RSA(?:-OAEP|-PSS|SSA-PKCS1-v1_5)['"]|^\s*(?:PubkeyAcceptedAlgorithms|HostKeyAlgorithms)\b.*ssh-rsa/,
+    mention: /\bRSA\b|\bssh-rsa\b|\b(?:RS|PS)(?:256|384|512)\b/i },
+  { status: 'vulnerable', title: 'Elliptic-curve signatures or keys', fix: FIX_SIGN, signing: true,
+    usage: /generateKeyPair(?:Sync)?\(\s*['"](?:ec|ed25519|ed448)['"]|\bec\.generate_private_key\(|Ed(?:25519|448)PrivateKey\.generate\(|\b(?:ecdsa|ed25519)\.GenerateKey\(|KeyPairGenerator\.getInstance\(\s*"(?:EC|Ed25519|EdDSA)"|\bECDsa\.Create\(|['"](?:ES(?:256K?|384|512)|EdDSA|ECDSA)['"]|ssh-keygen\b.*-t\s+(?:ed25519|ecdsa)\b/,
+    mention: /\bECDSA\b|\bES(?:256K?|384|512)\b|\bEd(?:25519|448|DSA)\b|\bsecp(?:256|384|521)[rk]1\b|\bprime256v1\b/i },
+  { status: 'vulnerable', title: 'Classical key exchange', fix: FIX_KEX,
+    usage: /\bcreateECDH\(|\bcreateDiffieHellman(?:Group)?\(|X(?:25519|448)PrivateKey\.generate\(|\becdh\.(?:X25519|P256|P384|P521)\(\)|KeyAgreement\.getInstance\(\s*"(?:ECDH|DH|X25519|XDH)"|['"](?:ECDH|ECDH-ES[^'"]*|X25519)['"]|ssl_ecdh_curve\b|^\s*KexAlgorithms\b.*(?:curve25519|ecdh-|diffie-hellman)|ssl_ciphers\b.*(?:ECDHE|DHE)/,
+    mention: /\bECDHE?\b|\bX25519\b|\bX448\b|\bcurve25519(?:-sha256)?\b|\bDHE\b|\bDiffie[- ]?Hellman\b/i },
 ];
 
-function scanText(text) {
+export const IGNORE_MARK = 'quantum-preflight-ignore';
+
+function scanText(text, filename) {
   const hits = new Map();
-  const add = (status, title, fix, line) => {
-    const hit = hits.get(title) ?? { status, title, fix, lines: new Set() };
+  const add = (status, title, fix, confidence, line) => {
+    const key = `${title}|${confidence}`;
+    const hit = hits.get(key) ?? { status, title, fix, confidence, lines: new Set() };
     hit.lines.add(line);
-    hits.set(title, hit);
+    hits.set(key, hit);
   };
-  text.split('\n').forEach((raw, i) => {
+  const original = text.split('\n');
+  stripComments(text, filename).split('\n').forEach((raw, i) => {
+    if (original[i].includes(IGNORE_MARK)) return;
     let line = raw;
     for (const [pattern, title] of SAFE_RULES) {
-      line = line.replace(pattern, () => { add('safe', title, '', i + 1); return ' '; });
+      line = line.replace(pattern, () => { add('safe', title, '', 'high', i + 1); return ' '; });
     }
     // "!TLSv1" and "-RC4" switch things off, so they are not findings.
-    line = line.replace(/(^|[\s:,])[!-][A-Za-z0-9.+_-]+/g, '$1 ');
+    line = line.replace(/(^|[\s:,])[!-][A-Za-z0-9.+_-]+/g, (all, before) => (/^\s*-(?:newkey|t)$/.test(all) ? all : `${before} `));
     // Curves named on a key-exchange setting are not signing keys.
     const keyExchangeLine = /ssl_ecdh_curve|KexAlgorithms|ecdhCurve|SSLOpenSSLConfCmd\s+Curves/i.test(line);
-    for (const [pattern, status, title, fix] of RULES) {
-      if (keyExchangeLine && title.startsWith('Elliptic-curve')) continue;
-      pattern.lastIndex = 0;
-      if (pattern.test(line)) add(status, title, fix, i + 1);
+    for (const rule of RULES) {
+      if (keyExchangeLine && rule.signing) continue;
+      if (rule.title === 'Outdated algorithm') {
+        // The WebSocket handshake requires SHA-1, and Python can declare a hash as not for security.
+        if (/258EAFA5-E914|usedforsecurity\s*=\s*False/.test(line)) continue;
+        // A shortened digest is almost always an ID or cache key.
+        if (/digest\([^)]*\)(?:\.slice\(|\.substring\(|\[:)/.test(line)) { add(rule.status, rule.title, rule.fix, 'low', i + 1); continue; }
+      }
+      // Command-line flags such as "-newkey rsa:2048" must be matched before they are removed.
+      if (rule.usage.test(line) || (/-newkey|ssh-keygen/.test(raw) && rule.usage.test(raw))) add(rule.status, rule.title, rule.fix, 'high', i + 1);
+      else if (rule.mention.test(line)) add(rule.status, rule.title, rule.fix, 'low', i + 1);
     }
   });
-  return [...hits.values()].map(({ status, title, fix, lines }) => {
+  return [...hits.values()].map(({ status, title, fix, confidence, lines }) => {
     const list = [...lines];
     const where = `Line${list.length > 1 ? 's' : ''} ${list.slice(0, 10).join(', ')}${list.length > 10 ? ' and more' : ''}.`;
-    return finding(status, title, where, fix);
+    const note = confidence === 'low' ? ' Only the name appears here, so check whether it is really used.' : '';
+    return { ...finding(status, title, where + note, fix), confidence, lines: list };
   });
 }
 
@@ -248,7 +316,7 @@ export function analyze(input, options = {}) {
   }
 
   let certificates = 0;
-  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/g, (block, type, body) => {
+  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]{0,40000}?)-----END \1-----/g, (block, type, body) => {
     try {
       const der = fromBase64(body);
       if (type === 'CERTIFICATE') {
@@ -277,7 +345,7 @@ export function analyze(input, options = {}) {
     return '';
   }).join('\n');
 
-  findings.push(...scanText(text));
+  findings.push(...scanText(text, options.filename));
   findings.sort((a, b) => RANK[b.status] - RANK[a.status]);
   return { verdict: verdict(findings), findings };
 }

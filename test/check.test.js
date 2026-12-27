@@ -11,6 +11,9 @@ import { analyze } from '../docs/core.js';
 import { checkSite } from '../src/site.js';
 import { scanRepository } from '../src/repo.js';
 import { probeGroup } from '../src/tls.js';
+import { checkSsh } from '../src/ssh.js';
+import { toSarif } from '../src/sarif.js';
+import { scanFile } from '../docs/report.js';
 
 const publicPem = (type, options) => generateKeyPairSync(type, options).publicKey.export({ type: 'spki', format: 'pem' });
 
@@ -129,4 +132,75 @@ test('repository scan: finds problems with the right line, skips what it should'
 test('repository scan rejects addresses that are not GitHub', () => {
   assert.throws(() => scanRepository('https://example.com/a/b'), /not a folder/);
   assert.throws(() => scanRepository('--upload-pack=x'), /not a folder/);
+});
+
+const found = (text, filename) => analyze(text, { filename }).findings.map((f) => `${f.title}:${f.confidence}`).sort();
+
+test('comments are not findings, strings and code still are', () => {
+  assert.deepEqual(found('// we used to use RSA\n/* and MD5 */\nconst url = "http://x";', 'a.js'), []);
+  assert.deepEqual(found('# RSA was here\nx = 1  # sha1\n"""\nRSA notes\n"""\n', 'a.py'), []);
+  assert.deepEqual(found('const u = "//"; createHash("md5");', 'a.js'), ['Outdated algorithm:high']);
+});
+
+test('real use is told apart from a mere name', () => {
+  for (const [code, file, title] of [
+    ["generateKeyPairSync('rsa', {})", 'a.js', 'RSA'],
+    ['key = rsa.generate_private_key(65537, 2048)', 'a.py', 'RSA'],
+    ['openssl req -newkey rsa:2048', 'a.sh', 'RSA'],
+    ['ssh-keygen -t ed25519', 'a.sh', 'Elliptic-curve signatures or keys'],
+    ['k, _ := ecdsa.GenerateKey(c, r)', 'a.go', 'Elliptic-curve signatures or keys'],
+    ['KeyAgreement.getInstance("ECDH");', 'A.java', 'Classical key exchange'],
+    ['h = hashlib.sha1(data)', 'a.py', 'Outdated algorithm'],
+  ]) assert.deepEqual(found(code, file), [`${title}:high`], code);
+  assert.deepEqual(found('const label = 1; let rsa;', 'a.js'), ['RSA:low']);
+});
+
+test('known harmless SHA-1 uses are not alarms', () => {
+  assert.deepEqual(found('hashlib.sha1((k + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode())', 'a.py'), []);
+  assert.deepEqual(found('hashlib.sha1(x, usedforsecurity=False)', 'a.py'), []);
+  assert.deepEqual(found('n = hashlib.sha1(x).hexdigest()[:10]', 'a.py'), ['Outdated algorithm:low']);
+});
+
+test('ignore marks, ignore file and test folders', () => {
+  assert.deepEqual(found("createHash('md5') // quantum-preflight-ignore", 'a.js'), []);
+  const dir = mkdtempSync(join(tmpdir(), 'qp-'));
+  try {
+    mkdirSync(join(dir, 'tests'));
+    writeFileSync(join(dir, '.quantumpreflightignore'), 'generated/\n');
+    mkdirSync(join(dir, 'generated'));
+    writeFileSync(join(dir, 'generated', 'g.js'), "createHash('md5')");
+    writeFileSync(join(dir, 'tests', 't.js'), "createHash('md5')");
+    const report = scanRepository(dir);
+    assert.equal(report.ignoredFiles, 1);
+    assert.equal(report.grade, 'B');
+    assert.ok(!report.findings.some((f) => f.file.startsWith('generated/')));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function kexInit(kex, hostKeys) {
+  const list = (s) => { const n = Buffer.alloc(4); n.writeUInt32BE(s.length); return Buffer.concat([n, Buffer.from(s)]); };
+  const body = Buffer.concat([Buffer.from([4, 20]), Buffer.alloc(16), list(kex), list(hostKeys), Buffer.alloc(4)]);
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(body.length);
+  return Buffer.concat([Buffer.from('SSH-2.0-test\r\n'), size, body]);
+}
+
+test('SSH server check reads the offered algorithms', async () => {
+  const server = net.createServer((s) => { s.on('error', () => {}); s.write(kexInit('mlkem768x25519-sha256,diffie-hellman-group14-sha1', 'ssh-ed25519,ssh-rsa')); });
+  await withServer(server, async (port) => {
+    const report = await checkSsh('127.0.0.1', port);
+    assert.match(titles(report), /Post-quantum key exchange is available/);
+    assert.match(titles(report), /Weak key exchange/);
+    assert.match(titles(report), /Old host key/);
+  });
+});
+
+test('SARIF output points at the right line', () => {
+  const report = { findings: scanFile('src/a b.js', "\ncreateHash('md5')") };
+  const [result] = toSarif([report], '0.2.0').runs[0].results;
+  assert.equal(result.level, 'error');
+  assert.equal(result.locations[0].physicalLocation.artifactLocation.uri, 'src/a%20b.js');
+  assert.equal(result.locations[0].physicalLocation.region.startLine, 2);
 });

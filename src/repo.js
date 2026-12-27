@@ -1,21 +1,24 @@
 // Scans a folder, or a GitHub repository, for weak and quantum-vulnerable cryptography.
 // Files are only read. Nothing from the repository is ever run, and symbolic links are not followed.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, relative, sep } from 'node:path';
-import { analyze, verdict } from '../docs/core.js';
+import { join, relative, sep } from 'node:path';
+import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, summarise } from '../docs/report.js';
 
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'target', '.venv', 'venv', '__pycache__']);
-// Prose and lock files mention algorithms without using them. Private keys are still reported there.
-const PROSE = new Set(['.md', '.markdown', '.rst', '.adoc', '.lock']);
-const PROSE_NAMES = new Set(['package-lock.json', 'pnpm-lock.yaml', 'go.sum', 'LICENSE']);
 const MAX_BYTES = 1_000_000;
 const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
 export function scanDirectory(root) {
   const findings = [];
-  const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0 };
+  const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0 };
+  let ignored = () => false;
+  try {
+    const path = join(root, IGNORE_FILE);
+    if (lstatSync(path).isFile()) ignored = ignoreMatcher(readFileSync(path, 'utf8'));
+  } catch {
+    // No ignore file.
+  }
 
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -23,35 +26,28 @@ export function scanDirectory(root) {
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) stats.skippedFolders++;
         else walk(path);
-      } else if (entry.isFile()) scanFile(path, entry.name);
+      } else if (entry.isFile()) read(path);
       else stats.skippedFiles++;
     }
   };
 
-  const scanFile = (path, name) => {
-    let data;
+  const read = (path) => {
+    let data = null;
     try {
-      data = statSync(path).size <= MAX_BYTES ? readFileSync(path) : null;
+      if (statSync(path).size <= MAX_BYTES) data = readFileSync(path);
     } catch {
-      data = null;
+      // Unreadable files are counted as skipped.
     }
     if (!data || data.includes(0)) return void stats.skippedFiles++;
     stats.scanned++;
     const file = relative(root, path).split(sep).join('/');
-    const prose = PROSE.has(extname(name).toLowerCase()) || PROSE_NAMES.has(name);
-    for (const f of analyze(data.toString('utf8')).findings) {
-      if (f.status === 'private') {
-        findings.push({ file, status: 'broken', title: 'Private key stored in the repository',
-          detail: 'Anyone who can read the repository, or its history, can copy it.',
-          fix: 'Replace the key, then remove it from the repository and its history. A key used only in tests can be left if it protects nothing.' });
-      } else if (!prose) findings.push({ file, ...f });
-    }
+    const skip = ignored(file);
+    if (skip) stats.ignoredFiles++;
+    findings.push(...scanFile(file, data.toString('utf8'), skip));
   };
 
   walk(root);
-  const order = { broken: 0, vulnerable: 1, safe: 2, info: 3 };
-  findings.sort((a, b) => order[a.status] - order[b.status] || a.file.localeCompare(b.file));
-  return { verdict: verdict(findings), ...stats, findings };
+  return { ...stats, ...summarise(findings) };
 }
 
 export function scanRepository(target) {

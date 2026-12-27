@@ -1,4 +1,5 @@
-import { PQ_GROUPS, analyzeCertificate, verdict } from '../docs/core.js';
+import { PQ_GROUPS, analyzeCertificate } from '../docs/core.js';
+import { summarise } from '../docs/report.js';
 import { probeGroup, fetchChain } from './tls.js';
 
 export async function checkSite(host, port = 443) {
@@ -18,5 +19,5 @@ export async function checkSite(host, port = 443) {
   });
   if (!trusted) findings.push({ status: 'broken', title: 'Certificate is not trusted', detail: String(error), fix: 'Install a valid certificate and the full chain.' });
 
-  return { target: `${host}:${port}`, verdict: verdict(findings), findings };
+  return { target: `${host}:${port}`, ...summarise(findings) };
 }

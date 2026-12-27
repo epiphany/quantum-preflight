@@ -32,20 +32,21 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 | Phase | Target | Deliverables | Done when |
 |---|---|---|---|
 | 0.1 First release | Dec 2026 | Web check, repository scan, site check, file check, GitHub Action, tests | Code public, tests passing |
-| 0.2 Reach | Feb 2027 | Public website, French translation, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
-| 0.3 Coverage | Apr 2027 | SSH server check, CycloneDX CBOM export, history scan | Used in 5 outside repositories |
-| 1.0 Trust | Sep 2027 | Outside review of the findings, more languages, accessibility audit | Review published |
+| 0.2 Accuracy | Dec 2026 | Fewer false alarms, grades, SSH check, repository scan on the web, Security-tab results | Code public, tests passing |
+| 0.3 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
+| 0.4 Coverage | Apr 2027 | CycloneDX CBOM export, history scan | Used in 5 outside repositories |
+| 1.0 Trust | Sep 2027 | Outside review of the findings, accessibility audit | Review published |
 
 ## Earning recognition
 Recognition follows usefulness; it cannot be promised.
 - Publish the website before the March 15, 2027 Chrome date, with a short guide on it. That is a concrete reason for people to visit.
 - Share it where it helps: local business groups, Canadian and open-source security communities, Show HN, relevant subreddits (following each one's rules).
 - Offer it to libraries, schools and small-business associations as a teaching tool.
-- Ask for translations. Label small first tasks `good first issue`.
+- Label small first tasks `good first issue`.
 - Submit to curated post-quantum lists once there are real users.
 
 ## Measures
-Outside bug reports, contributors, translations and sites that link to it. Stars matter less. The page has no analytics, by design.
+Outside bug reports, contributors and sites that link to it. Stars matter less. The page has no analytics, by design.
 
 ## Risks
 | Risk | Response |

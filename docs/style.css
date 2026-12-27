@@ -19,3 +19,6 @@ button.quiet { background:transparent; color:var(--accent); }
 .safe { border-left-color:var(--good); } .safe .tag { color:var(--good); }
 .fix::before { content:"Fix: "; font-weight:700; }
 footer { margin-top:2.5rem; border-top:1px solid var(--line); font-size:.9rem; }
+input[type=text] { flex:1; min-width:12rem; padding:.6rem .75rem; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
+.grade { font-size:1.3rem; font-weight:700; }
+.small { font-size:.9rem; }

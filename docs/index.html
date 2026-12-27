@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'">
 <title>Quantum Preflight: is your encryption quantum-ready?</title>
 <meta name="description" content="A free, private, plain-language check for quantum-vulnerable encryption.">
 <link rel="stylesheet" href="style.css">
@@ -13,7 +13,7 @@
 <header>
   <p class="brand">Quantum Preflight</p>
   <h1>Will your locks hold against a quantum computer?</h1>
-  <p>One day a large quantum computer could open much of today's encryption. Data copied now can be saved and opened then. Check what you use. Nothing you paste leaves your device.</p>
+  <p>One day a large quantum computer could open much of today's encryption. Data copied now can be saved and opened then. Check what you use. Nothing you paste or open leaves your device.</p>
 </header>
 
 <section aria-labelledby="check">
@@ -26,6 +26,16 @@
     <label class="file">Open a file <input id="file" type="file"></label>
   </p>
   <div id="result" aria-live="polite"></div>
+</section>
+
+<section aria-labelledby="repo-title">
+  <h2 id="repo-title">Scan a public GitHub repository</h2>
+  <form id="repo-form">
+    <label for="repo">Address or owner/name</label>
+    <p class="row"><input id="repo" type="text" placeholder="owner/name" autocapitalize="off" spellcheck="false"><button type="submit">Scan</button></p>
+  </form>
+  <p class="small">Your browser downloads the files straight from GitHub. GitHub limits how many scans you can run in an hour.</p>
+  <div id="repo-result" aria-live="polite"></div>
 </section>
 
 <section>

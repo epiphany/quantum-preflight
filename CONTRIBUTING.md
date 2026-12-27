@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. Plain wording, translations, bug reports and new checks are all welcome.
+Thank you for helping. Plain wording, bug reports and new checks are all welcome.
 
 1. Open an issue describing the problem or idea.
 2. Run `node --test` before sending a pull request. Add a test for any new check.

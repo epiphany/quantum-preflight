@@ -14,3 +14,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          strict: 'true'
+          sarif: 'true'
