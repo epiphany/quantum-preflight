@@ -28,7 +28,7 @@ const POST_QUANTUM = {
   npm: words('@noble/post-quantum mlkem crystals-kyber-js @openpgp/crystals-kyber-js'),
   pypi: words('liboqs-python pqcrypto kyber-py dilithium-py'),
   golang: words('github.com/cloudflare/circl github.com/open-quantum-safe/liboqs-go filippo.io/mlkem768'),
-  cargo: words('ml-kem ml-dsa slh-dsa pqcrypto oqs libcrux-ml-kem'),
+  cargo: words('pqc_kyber ml-kem ml-dsa slh-dsa pqcrypto oqs libcrux-ml-kem'),
 
   maven: [], gem: [], composer: [], nuget: [],
 };
@@ -131,6 +131,23 @@ function normal(type, name) {
   return ['nuget', 'composer'].includes(type) ? name.toLowerCase() : name;
 }
 
+export const isKnownLibrary = (type, name) => KNOWN.has(`${type}:${normal(type, name)}`);
+const EXACT = /^(?=.*\d)[\w.+-]{1,60}$/;
+
+// Every package a file lists, with its version when the file gives an exact one. Throws when the file cannot be read.
+export function dependenciesOf(file, text) {
+  const [, type, read] = reader(file) ?? [];
+  const found = new Map();
+  if (read) {
+    read(text, (name, version) => {
+      if (typeof name !== 'string' || !name || name.length > 300) return;
+      const exact = typeof version === 'string' && EXACT.test(version) ? version : null;
+      found.set(`${name}@${exact}`, { type, name: type === 'pypi' || type === 'maven' ? normal(type, name) : name, version: exact });
+    });
+  }
+  return [...found.values()];
+}
+
 export function libraryFindings(file, text) {
   const [, type, read] = reader(file) ?? [];
   if (!read) return [];
@@ -140,7 +157,7 @@ export function libraryFindings(file, text) {
     const id = `${type}:${normal(type, raw)}`;
     if (!KNOWN.has(id)) return;
     const versions = found.get(id) ?? new Set();
-    if (typeof version === 'string' && /^[\w.+-]{1,60}$/.test(version)) versions.add(version);
+    if (typeof version === 'string' && EXACT.test(version)) versions.add(version);
     found.set(id, versions);
   };
   try { read(text, add); } catch {

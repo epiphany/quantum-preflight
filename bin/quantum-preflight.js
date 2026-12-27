@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { analyze, decodeText } from '../docs/core.js';
@@ -8,6 +8,8 @@ import { counts, summarise } from '../docs/report.js';
 import { REVOKED_FILE, scanHistoryOf } from '../src/history.js';
 import { openKeyFile } from '../src/keyfile.js';
 import { lockSigner, signLock } from '../src/signature.js';
+import { SEAL_FILE, compareSeal, digestOf, fingerprints, makeKey, makeSeal, parseSeal, sealSigner, signSeal } from '../src/seal.js';
+import { SOURCE, findFlaws } from '../src/advisories.js';
 import { checkSsh } from '../src/ssh.js';
 import { toSarif } from '../src/sarif.js';
 import { checkSite } from '../src/site.js';
@@ -19,6 +21,15 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
   Before you deploy:
   quantum-preflight check [folder]         (exit 1 stops the release)
   quantum-preflight install-hook           (run that check before every git push)
+
+  Known flaws and malicious packages, looked up at osv.dev (sends package names and versions there):
+  quantum-preflight check [folder] --advisories
+  quantum-preflight audit owner/name       (only the packages, or a folder: quantum-preflight audit .)
+
+  Tie the result to the exact code:
+  quantum-preflight seal [folder] [--key K]     (check with --advisories, then write preflight.seal if it passes)
+  quantum-preflight verify [folder]        (exit 1 if anything changed since it was sealed)
+  quantum-preflight keygen seal-key        (a post-quantum key pair for signing seals)
 
   Keep a record that stops the build when it changes:
   quantum-preflight lock [folder] [--secret-for 10]   (write or update crypto.lock; 10 is how many years your data must stay secret)
@@ -34,6 +45,9 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
   --fail-on L  with check: secrets, broken (default), warning or quantum
   --dates D    with lock: nist (default, 2035) or us-federal (2030 and 2031)
   --signers F  with check: who may sign crypto.lock (default: crypto.signers in the folder)
+  --offline  with seal: leave out the osv.dev lookup, and say so in the seal
+  --public-key F, --signers F  with verify: who must have signed the seal
+  --max-age D  with verify: refuse a seal older than D days
   --json     machine-readable output
   --strict   exit 1 on confirmed problems outside test code (for CI)
   --no-ignore  with repo: disregard ignore files and marks (for code you do not trust)
@@ -45,18 +59,33 @@ Only check servers you run or are allowed to test.`;
 const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 
 // Fails closed: anything that stops the scan from happening also stops the release.
-function check(folder, values) {
+async function inspect(folder, values) {
   const level = values['fail-on'] ?? 'broken';
-  const report = { target: folder, ...scanDirectory(folder, { useIgnores: !values['no-ignore'] }) };
+  const dependencies = values.advisories ? [] : null;
+  const report = { target: folder, ...scanDirectory(folder, { useIgnores: !values['no-ignore'], dependencies }) };
   const closed = report.findings.filter((f) => f.unopened);
   if (!report.scanned) {
     const names = closed.map((f) => `\n  Not opened: ${clean(f.file)}: ${clean(f.detail)}`).join('');
     throw new Error(`no readable files in ${folder}, so nothing was checked${names}`);
   }
-  const lock = lockState(folder, report, values);
-  const stop = [...blockers(report.findings, level), ...lock.problems];
+  let advisories = null;
+  if (dependencies) {
+    const { findings, ...rest } = await findFlaws(dependencies);
+    report.findings.push(...findings);
+    advisories = { source: SOURCE, checkedAt: new Date().toISOString(), ...rest };
+  }
+  const { accepted = [], ...lock } = lockState(folder, report, values);
+  const stop = [...blockers(report.findings.filter((f) => !accepted.includes(f)), level), ...lock.problems];
+  return { level, report, closed, lock, stop, advisories };
+}
+
+const packageNote = ({ packages, unversioned }) => `Known flaws: ${packages} ${packages === 1 ? 'package' : 'packages'} looked up at ${SOURCE}${unversioned.length ? `. Not looked up, because no exact version is recorded: ${unversioned.slice(0, 5).join(', ')}${unversioned.length > 5 ? ` and ${unversioned.length - 5} more` : ''}. Commit your lockfile` : ''}`;
+
+const check = async (folder, values) => show(folder, values, await inspect(folder, values));
+
+function show(folder, values, { level, report, closed, lock, stop, advisories }) {
   if (values.sarif) writeSarif(values.sarif, [report]);
-  if (values.json) console.log(JSON.stringify({ passed: !stop.length, failOn: level, ...report, lock }, null, 2));
+  if (values.json) console.log(JSON.stringify({ passed: !stop.length, failOn: level, ...report, lock, ...(advisories ? { advisories } : {}) }, null, 2));
   else {
     for (const f of stop) {
       console.log(`  ${clean(f.file)}: ${clean(f.title)}\n      ${clean(f.detail)}${f.fix ? `\n      Fix: ${clean(f.fix)}` : ''}`);
@@ -64,11 +93,82 @@ function check(folder, values) {
     for (const f of closed.filter((c) => !stop.includes(c))) console.log(`  Not opened: ${clean(f.file)}: ${clean(f.detail)}`);
     const others = report.findings.filter((f) => counts(f) && !stop.includes(f)).length;
     console.log(`\nQuantum Preflight: ${stop.length ? `STOPPED, ${stop.length} to fix before release` : 'PASSED'} (${report.scanned} files, fail-on ${level}${closed.length ? `, ${closed.length} key ${closed.length === 1 ? 'file' : 'files'} not opened` : ''})`);
+    if (advisories) console.log(clean(packageNote(advisories)));
     if (lock.summary) console.log(clean(lock.summary));
     for (const note of lock.notes) console.log(clean(note));
     if (others) console.log(`${others} lower-priority findings. See them with: quantum-preflight repo ${clean(folder)}`);
   }
   return stop.length ? 1 : 0;
+}
+
+async function audit(target, values) {
+  const dependencies = [];
+  scanRepository(target, { useIgnores: !values['no-ignore'], dependencies });
+  if (!dependencies.length) throw new Error(`no list of packages was found in ${target}, so nothing was checked`);
+  const { findings, ...rest } = await findFlaws(dependencies);
+  const solid = findings.filter((f) => counts(f) && f.status === 'broken');
+  if (values.json) console.log(JSON.stringify({ passed: !solid.length, ...rest, findings }, null, 2));
+  else {
+    for (const f of findings) console.log(`  [${f.status.toUpperCase()}${f.test ? ', test code' : ''}] ${clean(f.file)}: ${clean(f.title)}\n      ${clean(f.detail)}\n      Fix: ${clean(f.fix)}`);
+    console.log(`\nAudit: ${solid.length ? `STOPPED, ${solid.length} to fix` : 'PASSED'} (${findings.length} known ${findings.length === 1 ? 'flaw' : 'flaws'}, ${findings.filter((f) => f.advisory.crypto).length} in cryptography)\n${clean(packageNote(rest))}`);
+  }
+  return solid.length ? 1 : 0;
+}
+
+async function seal(folder, values) {
+  if (values['fail-on'] === 'secrets') throw new Error('a seal needs --fail-on broken or stricter');
+  const before = fingerprints(folder);
+  const result = await inspect(folder, { ...values, advisories: !values.offline });
+  if (show(folder, { ...values, json: false }, result)) {
+    console.log('Not sealed.');
+    return 1;
+  }
+  const files = fingerprints(folder);
+  if (digestOf(before) !== digestOf(files)) throw new Error('a file changed while it was being checked, so nothing was sealed');
+  const { advisories } = result;
+  const text = `${JSON.stringify(makeSeal(files, { tool: version(), failOn: result.level, advisories: advisories && { source: advisories.source, checkedAt: advisories.checkedAt, packages: advisories.packages, unversioned: advisories.unversioned.length } }), null, 2)}\n`;
+  const path = join(folder, SEAL_FILE);
+  const signature = values.key ? signSeal(text, values.key) : null;
+  writeFileSync(path, text);
+  // A signature left over from an earlier seal would only confuse.
+  if (signature) writeFileSync(`${path}.sig`, signature);
+  else rmSync(`${path}.sig`, { force: true });
+  console.log(`\nSealed ${files.size} files${signature ? ' and signed the seal' : ''}: ${clean(path)}\n${digestOf(files)}`);
+  if (!signature) console.log('It is not signed. It shows whether the code changed, not who sealed it. To sign it, add --key.');
+  return 0;
+}
+
+function verifySeal(folder, values) {
+  const path = join(folder, SEAL_FILE);
+  if (!existsSync(path)) throw new Error(`there is no ${SEAL_FILE} in ${folder}`);
+  if (values.signers && values['public-key']) throw new Error('use --signers or --public-key, not both');
+  const text = readFileSync(path, 'utf8');
+  const sealed = parseSeal(text);
+  const { changed, missing, added, intact } = compareSeal(folder, sealed);
+  const problems = [...changed.map((f) => `Changed: ${f}`), ...missing.map((f) => `Missing: ${f}`), ...added.map((f) => `Added: ${f}`)];
+  if (!intact) problems.push('The seal itself was edited: its files do not add up to its digest');
+  const signed = existsSync(`${path}.sig`);
+  const trust = { signers: values.signers, publicKey: values['public-key'] };
+  let signer = null;
+  if (trust.signers || trust.publicKey) {
+    signer = signed ? sealSigner(text, readFileSync(`${path}.sig`, 'utf8'), trust) : null;
+    if (!signer) problems.push(signed ? 'The signature is not from anyone you trust, or the seal changed after it was signed' : 'The seal is not signed');
+  }
+  if (values['max-age'] !== undefined) {
+    const days = Number(values['max-age']);
+    if (!(values['max-age'].trim() && days >= 0)) throw new Error('--max-age needs a number of days');
+    if (Date.now() - Date.parse(sealed.sealedAt) > days * 86_400_000) problems.push(`Sealed on ${sealed.sealedAt.slice(0, 10)}, more than ${days} days ago. New flaws may be known since`);
+  }
+  if (values.json) console.log(JSON.stringify({ valid: !problems.length, digest: sealed.digest, sealedAt: sealed.sealedAt, passed: sealed.passed, signer, changed, missing, added, problems }, null, 2));
+  else {
+    for (const p of problems.slice(0, 50)) console.log(`  ${clean(p)}`);
+    if (problems.length > 50) console.log(`  and ${problems.length - 50} more`);
+    const flaws = sealed.passed.advisories;
+    console.log(`\nSeal: ${problems.length ? 'NOT VALID' : 'VALID'} (${sealed.files.size} files, sealed ${clean(sealed.sealedAt.slice(0, 10))}, fail-on ${clean(sealed.passed.failOn)}, ${flaws ? `known flaws checked ${clean(String(flaws.checkedAt).slice(0, 10))}` : 'known flaws not checked'})\n${clean(sealed.digest)}`);
+    if (signer) console.log(`Signed by ${clean(signer)}`);
+    else if (!trust.signers && !trust.publicKey) console.log(`${signed ? 'It is signed, but you did not say whose signature to accept' : 'It is not signed'}. Anyone who can edit the code could have sealed it again.`);
+  }
+  return problems.length ? 1 : 0;
 }
 
 // What crypto.lock says about this scan. Without a lock or a list of signers there is nothing to enforce.
@@ -145,7 +245,7 @@ function writeSarif(path, reports) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, 'secret-for': { type: 'string' }, signers: { type: 'string' }, key: { type: 'string' }, dates: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, 'secret-for': { type: 'string' }, signers: { type: 'string' }, key: { type: 'string' }, dates: { type: 'string' }, advisories: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-key': { type: 'string' }, 'max-age': { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   });
   const [command, ...targets] = positionals;
   if (!values.help && command === 'install-hook') {
@@ -153,6 +253,14 @@ async function main() {
     return 0;
   }
   if (!values.help && command === 'check') return check(targets[0] ?? '.', values);
+  if (!values.help && command === 'audit') return audit(targets[0] ?? '.', values);
+  if (!values.help && command === 'seal') return seal(targets[0] ?? '.', values);
+  if (!values.help && command === 'verify') return verifySeal(targets[0] ?? '.', values);
+  if (!values.help && command === 'keygen' && targets[0]) {
+    makeKey(targets[0]);
+    console.log(`Wrote ${clean(targets[0])}, which is secret, and ${clean(targets[0])}.pub, which is not.\nKeep the first one out of the repository. Give the second one to whoever checks your seals.`);
+    return 0;
+  }
   if (!values.help && command === 'lock') return writeLock(targets[0] ?? '.', values);
   if (!values.help && command === 'sign') {
     if (!values.key) throw new Error('say which SSH key to sign with: --key ~/.ssh/id_ed25519');

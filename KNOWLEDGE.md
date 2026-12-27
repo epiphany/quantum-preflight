@@ -15,4 +15,6 @@ Last reviewed: 2026-12-27. Review monthly: this field is moving quickly.
 | Chrome | Public chains with a P-256 CA lose default trust on 15 March 2027 | [Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/) |
 | SSH | OpenSSH 10.0 uses a post-quantum key exchange by default | [Overview](https://silastron.com/2026/12/06/can-your-cryptographic-stack-support-post-quantum-cryptography-yet/) |
 | TLS defaults | OpenSSL 3.5, Go 1.24, Node 22.20 / 24.5 and Java 27 offer X25519MLKEM768 by default | [Overview](https://dev.to/syed_anzar/post-quantum-cryptography-migration-what-the-december-2026-deadlines-mean-for-your-tls-ssh-and-i8b) |
+| Known flaws | OSV.dev collects advisories from GitHub, PyPI, Go, Rust and others | [OSV](https://osv.dev) |
+| KyberSlash | Some Kyber libraries leak secrets through division timing; `pqc_kyber` has no fixed version | [RUSTSEC-2023-0079](https://rustsec.org/advisories/RUSTSEC-2023-0079.html) |
 | Key files | PKCS#12 layout and its password check; a Java keystore stores certificates unencrypted | [RFC 7292](https://www.rfc-editor.org/rfc/rfc7292) |

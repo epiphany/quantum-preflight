@@ -28,6 +28,8 @@ const storedKey = (file, test) => ({ file, test, status: 'broken', secret: true,
   detail: 'Anyone who can read the repository, or its history, can copy it.',
   fix: 'Replace the key, then remove it from the repository and its history. A key used only in tests can stay if it protects nothing.' });
 
+export const isTest = (file) => TEST.test(file);
+
 export const scanLibraries = (file, text) => libraryFindings(file, text).map((f) => ({ file, test: TEST.test(file), confidence: 'high', ...f }));
 
 // Findings for one file of a repository.

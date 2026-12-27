@@ -7,7 +7,7 @@ import { scanGitHub } from './github.js';
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 
@@ -23,7 +23,7 @@ function show(target, report, note = '') {
   const stopped = report.findings.some((f) => f.status === 'private');
   const heading = stopped ? 'Stop: that was a private key' : report.verdict;
   const top = element('p', '', 'grade');
-  if (report.grade && !stopped) top.append(element('span', report.grade, 'letter'), element('span', `Grade ${report.grade}: ${report.verdict}`));
+  if (report.grade && !stopped) top.append(element('span', report.grade, `letter ${report.grade.toLowerCase()}`), element('span', `Grade ${report.grade}: ${report.verdict}`));
   else top.textContent = heading;
   target.append(top);
   if (note) target.append(element('p', note, 'small'));
@@ -42,7 +42,7 @@ function show(target, report, note = '') {
 // Offers the results as files made on this device.
 function downloads(target, report) {
   const save = (label, name, text) => {
-    const button = element('button', label);
+    const button = element('button', label, 'button plain');
     button.type = 'button';
     button.addEventListener('click', () => {
       const link = element('a');
@@ -130,10 +130,16 @@ document.getElementById('repo-form').addEventListener('submit', async (event) =>
   }
 });
 
+const menu = document.querySelector('.menu');
+menu.hidden = false;
+const open = (on) => menu.setAttribute('aria-expanded', String(on));
+menu.addEventListener('click', () => open(menu.getAttribute('aria-expanded') !== 'true'));
+document.getElementById('nav').addEventListener('click', (event) => { if (event.target.closest('a')) open(false); });
+
 // ---------- the date calculator ----------
 
 const years = document.getElementById('years');
-const policy = document.getElementById('policy');
+const policy = document.getElementById('policy-dates');
 function showDate() {
   const secretForYears = Number(years.value);
   const span = `${secretForYears} ${secretForYears === 1 ? 'year' : 'years'}`;
@@ -157,9 +163,9 @@ showDate();
 
 // ---------- copy buttons ----------
 
-for (const pre of navigator.clipboard ? document.querySelectorAll('#setup pre') : []) {
+for (const pre of navigator.clipboard ? document.querySelectorAll('.commands pre') : []) {
   const box = element('div', '', 'code');
-  const button = element('button', 'Copy');
+  const button = element('button', 'Copy', 'button');
   button.type = 'button';
   button.addEventListener('click', async () => {
     await navigator.clipboard.writeText(pre.textContent);

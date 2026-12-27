@@ -42,12 +42,13 @@ export function parseLock(text) {
   let lock;
   try { lock = JSON.parse(text); } catch { bad('it is not valid JSON. If two branches changed it, merge them and run: quantum-preflight lock'); }
   if (lock?.lockVersion !== 1) bad('its lockVersion is not 1.');
-  const { policy, uses, silenced, libraries } = lock;
+  const { policy, uses, silenced, libraries, accepted } = lock;
   if (!policy || !isDay(policy.exchangeBy) || !isDay(policy.signatureBy)) bad('policy needs exchangeBy and signatureBy dates, written YYYY-MM-DD.');
   if (policy.secretForYears !== null && !(Number.isFinite(policy.secretForYears) && policy.secretForYears >= 0 && policy.secretForYears <= 100)) bad('policy.secretForYears must be null or a number from 0 to 100.');
   if (!Array.isArray(uses) || uses.some((u) => typeof u?.file !== 'string' || typeof u.use !== 'string' || !Number.isInteger(u.count) || u.count < 1 || !['exchange', 'signature', 'post-quantum'].includes(u.kind))) bad('an entry in uses is incomplete.');
   if (!Number.isInteger(silenced?.marks) || !Array.isArray(silenced.patterns)) bad('silenced needs marks and patterns.');
   if (libraries !== undefined && !(Array.isArray(libraries) && libraries.every((l) => typeof l === 'string'))) bad('libraries must be a list of names.');
+  if (accepted !== undefined && !(Array.isArray(accepted) && accepted.every((a) => typeof a?.id === 'string' && a.id))) bad('accepted must be a list of advisories, each with an id, a reason and an until date.');
   return lock;
 }
 
@@ -113,6 +114,10 @@ export function checkLock(lock, report, { now = new Date(), silences = true } = 
     stop(f.file, `New cryptography library: ${f.library.name}`, 'It is not in crypto.lock. It may have come in with another package.', 'Find out what needs it. If it should be here, run "quantum-preflight lock".');
   }
 
+  // Known flaws a person has decided to live with for now. A malicious package is never one of them.
+  const isAccepted = (f) => f.advisory && !f.advisory.malicious && (lock.accepted ?? []).some((a) => f.advisory.ids.includes(a.id) && a.reason?.trim?.() && isDay(a.until) && a.until >= today && Date.parse(a.until) - Date.parse(today) <= MAX_EXCEPTION_DAYS * DAY);
+  const accepted = report.findings.filter(isAccepted);
+
   let next = null;
   for (const u of current) {
     if (u.kind === 'post-quantum') continue;
@@ -149,7 +154,8 @@ export function checkLock(lock, report, { now = new Date(), silences = true } = 
   if (fewer) notes.push(`${plural(fewer, 'recorded use')} gone since the lock was written. Run "quantum-preflight lock" to keep it that way.`);
   if (!lock.libraries && libraries.size) notes.push(`This lock was written before libraries were recorded. Run "quantum-preflight lock" to add the ${libraries.size} found.`);
   if (left && lock.policy.secretForYears === null) notes.push('The lock does not say how long your data must stay secret. Set it with: quantum-preflight lock --secret-for 10');
-  return { problems, notes, left, next };
+  if (accepted.length) notes.push(`${plural(accepted.length, 'known flaw')} accepted in crypto.lock for now: ${accepted.map((f) => f.advisory.id).join(', ')}`);
+  return { problems, notes, left, next, accepted };
 }
 
 // Writes a new lock, or brings one up to date. Anything added after the first time needs a person to give the reason.
@@ -165,7 +171,7 @@ export function makeLock(report, { old = null, secretForYears, dates, now = new 
   });
   const policy = { secretForYears: null, ...POLICIES.nist, ...old?.policy, ...POLICIES[dates] };
   if (secretForYears !== undefined) policy.secretForYears = secretForYears;
-  return { lockVersion: 1, policy, uses, libraries: librariesOf(report.findings), silenced: { marks: report.silencedLines, patterns: report.ignorePatterns } };
+  return { lockVersion: 1, policy, uses, libraries: librariesOf(report.findings), ...(old?.accepted ? { accepted: old.accepted } : {}), silenced: { marks: report.silencedLines, patterns: report.ignorePatterns } };
 }
 
 export const formatLock = (lock) => `${JSON.stringify(lock, null, 2)}\n`;

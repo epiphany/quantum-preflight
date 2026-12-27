@@ -7,6 +7,12 @@
   },
   "uses": [
     {
+      "file": "src/seal.js",
+      "use": "NIST post-quantum algorithm",
+      "kind": "post-quantum",
+      "count": 5
+    },
+    {
       "file": "src/site.js",
       "use": "Hybrid post-quantum key exchange",
       "kind": "post-quantum",

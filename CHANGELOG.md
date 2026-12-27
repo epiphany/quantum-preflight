@@ -2,6 +2,19 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.8.0
+
+**It now finds flawed libraries, and seals the code that passed.**
+
+- `audit` and `check --advisories` look up every package version at OSV.dev. Malicious packages and serious flaws stop the release. Flaws in cryptography stop it one level sooner, post-quantum libraries included.
+- A flaw with no fix can be accepted in `crypto.lock` for up to a year, with a reason. A malicious package cannot.
+- `seal` runs the check and, if it passes, writes `preflight.seal`: a SHA-384 fingerprint of every file. `verify` fails after any edit and names the file.
+- Seals can be signed with an SSH key, or with ML-DSA, the post-quantum signature. `keygen` makes the key.
+- The GitHub Action has two new inputs, `advisories` and `seal`.
+- New website design.
+
+Each release now carries the seal of its own code.
+
 ## 0.7.0
 
 **It now sees the cryptography your dependencies bring in.** The scan reads the lists your package manager already keeps, finds about 160 known cryptography libraries in them, and records them in `crypto.lock`.

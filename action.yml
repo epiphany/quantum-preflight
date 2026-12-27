@@ -10,6 +10,12 @@ inputs:
   signers:
     description: 'With fail-on: path to the list of people who may sign crypto.lock. Leave empty to use crypto.signers when it exists.'
     default: ''
+  advisories:
+    description: 'With fail-on: look up known flaws in your packages at osv.dev. Sends package names and versions there.'
+    default: 'false'
+  seal:
+    description: 'With fail-on: when everything passes, known flaws included, write preflight.seal, a fingerprint of this exact code'
+    default: 'false'
   sarif:
     description: Show results in the Security tab (the job needs security-events write permission)
     default: 'false'
@@ -25,12 +31,17 @@ runs:
         SARIF: ${{ inputs.sarif }}
         FAIL_ON: ${{ inputs.fail-on }}
         SIGNERS: ${{ inputs.signers }}
+        ADVISORIES: ${{ inputs.advisories }}
+        SEAL: ${{ inputs.seal }}
       run: |
         args=()
         if [ "$STRICT" = "true" ]; then args+=(--strict); fi
         if [ "$SARIF" = "true" ]; then args+=(--sarif "$RUNNER_TEMP/quantum-preflight.sarif"); fi
         command=repo
-        if [ -n "$FAIL_ON" ]; then command=check; args+=(--fail-on "$FAIL_ON"); if [ -n "$SIGNERS" ]; then args+=(--signers "$SIGNERS"); fi; fi
+        if [ -n "$FAIL_ON" ]; then command=check; args+=(--fail-on "$FAIL_ON"); if [ -n "$SIGNERS" ]; then args+=(--signers "$SIGNERS"); fi
+          if [ "$ADVISORIES" = "true" ]; then args+=(--advisories); fi
+          if [ "$SEAL" = "true" ]; then command=seal; fi
+        fi
         node "$GITHUB_ACTION_PATH/bin/quantum-preflight.js" "$command" "$GITHUB_WORKSPACE" "${args[@]}"
     - if: ${{ !cancelled() && inputs.sarif == 'true' }}
       uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4

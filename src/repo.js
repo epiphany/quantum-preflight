@@ -4,11 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { isDependencyFile } from '../docs/libraries.js';
+import { dependenciesOf, isDependencyFile } from '../docs/libraries.js';
 import { decodeText } from '../docs/core.js';
 import { IGNORE_MARK } from '../docs/security.js';
 import { KEY_FILE, notOpened } from '../docs/keyfile.js';
-import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, scanLibraries, summarise } from '../docs/report.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, isTest, scanFile, scanKeyFile, scanLibraries, summarise } from '../docs/report.js';
 import { openKeyFile } from './keyfile.js';
 
 const MAX_BYTES = 1_000_000;
@@ -16,7 +16,8 @@ const MAX_BYTES = 1_000_000;
 const MAX_LIST_BYTES = 30_000_000;
 const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
-export function scanDirectory(root, { useIgnores = true } = {}) {
+// Pass an empty list as "dependencies" to have it filled with every package the project lists.
+export function scanDirectory(root, { useIgnores = true, dependencies = null } = {}) {
   const findings = [];
   const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0, silencedLines: 0, ignorePatterns: [] };
   let ignored = () => false;
@@ -42,23 +43,35 @@ export function scanDirectory(root, { useIgnores = true } = {}) {
     }
   };
 
+  const collect = (file, text) => {
+    if (!dependencies || !isDependencyFile(file)) return;
+    try {
+      for (const d of dependenciesOf(file, text)) dependencies.push({ ...d, file, test: isTest(file) });
+    } catch {
+      throw new Error(`${file} could not be read, so its packages were not checked for known flaws`);
+    }
+  };
+
   const read = (path) => {
     const file = relative(root, path).split(sep).join('/');
     const skip = ignored(file);
     let data = null;
+    let list = null;
     let problem = 'It could not be read from the disk.';
     try {
       const { size } = statSync(path);
       if (size <= MAX_BYTES) data = readFileSync(path);
       else if (size <= MAX_LIST_BYTES && isDependencyFile(file)) {
-        if (!skip) findings.push(...scanLibraries(file, decodeText(readFileSync(path))));
-        stats.scanned++;
-        if (skip) stats.ignoredFiles++;
-        return;
-      }
-      else problem = 'It is larger than 1 MB.';
+        list = decodeText(readFileSync(path));
+      } else problem = 'It is larger than 1 MB.';
     } catch {
       // Unreadable files are counted as skipped.
+    }
+    if (list !== null) {
+      stats.scanned++;
+      if (skip) return void stats.ignoredFiles++;
+      findings.push(...scanLibraries(file, list));
+      return collect(file, list);
     }
     const keys = data ? openKeyFile(data, { filename: file }) : KEY_FILE.test(file) ? { read: false, findings: [notOpened(problem)] } : null;
     if (keys) findings.push(...scanKeyFile(file, keys.findings, skip));
@@ -70,6 +83,7 @@ export function scanDirectory(root, { useIgnores = true } = {}) {
     if (useIgnores) stats.silencedLines += text.split(IGNORE_MARK).length - 1;
     else text = text.replaceAll(IGNORE_MARK, '');
     findings.push(...scanFile(file, text, skip));
+    if (!skip) collect(file, text);
   };
 
   walk(root);
