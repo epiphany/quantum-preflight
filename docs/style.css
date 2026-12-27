@@ -15,7 +15,7 @@ button.quiet { background:transparent; color:var(--accent); }
 .finding h4 { margin:.2rem 0; } .finding p { margin:.3rem 0; }
 .tag { font-size:.75rem; font-weight:700; text-transform:uppercase; }
 .broken, .private { border-left-color:var(--bad); } .broken .tag, .private .tag { color:var(--bad); }
-.vulnerable { border-left-color:var(--warn); } .vulnerable .tag { color:var(--warn); }
+.vulnerable, .warning { border-left-color:var(--warn); } .vulnerable .tag, .warning .tag { color:var(--warn); }
 .safe { border-left-color:var(--good); } .safe .tag { color:var(--good); }
 .fix::before { content:"Fix: "; font-weight:700; }
 footer { margin-top:2.5rem; border-top:1px solid var(--line); font-size:.9rem; }

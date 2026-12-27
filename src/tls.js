@@ -83,7 +83,7 @@ export function probeGroup(host, port, group, timeout = 8000) {
 export function fetchChain(host, port, timeout = 8000) {
   return new Promise((resolve, reject) => {
     // Verification errors are reported, not ignored: the point is to inspect whatever is served.
-    const socket = tls.connect({ host, port, servername: net.isIP(host) ? undefined : host, rejectUnauthorized: false }, () => {
+    const socket = tls.connect({ host, port, servername: net.isIP(host) ? undefined : host, rejectUnauthorized: false }, () => { // quantum-preflight-ignore: inspecting, not trusting
       const chain = [];
       const seen = new Set();
       for (let c = socket.getPeerCertificate(true); c?.raw && !seen.has(c.fingerprint256); c = c.issuerCertificate) {

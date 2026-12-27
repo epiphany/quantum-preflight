@@ -17,6 +17,7 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
 
   --json     machine-readable output
   --strict   exit 1 on confirmed problems outside test code (for CI)
+  --no-ignore  with repo: disregard ignore files and marks (for code you do not trust)
   --sarif F  with repo: also write results for GitHub's Security tab
 
 Only check servers you run or are allowed to test.`;
@@ -27,7 +28,7 @@ const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   });
   const [command, ...targets] = positionals;
   if (values.help || !['repo', 'site', 'ssh', 'file'].includes(command) || targets.length === 0) {
@@ -40,7 +41,7 @@ async function main() {
   for (const target of targets) {
     try {
       if (command === 'repo') {
-        reports.push(scanRepository(target));
+        reports.push(scanRepository(target, { useIgnores: !values['no-ignore'] }));
       } else if (command === 'ssh') {
         const url = new URL(`ssh://${target.replace(/^ssh:\/\//, '')}`);
         reports.push(await checkSsh(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port || 22)));
@@ -67,7 +68,7 @@ async function main() {
     for (const report of reports) {
       console.log(`\n${clean(report.target)}: ${report.grade ? `grade ${report.grade}, ` : ''}${report.verdict}`);
       if (command === 'repo') {
-        console.log(`  ${report.scanned} files read, ${report.skippedFiles} files and ${report.skippedFolders} folders skipped, ${report.ignoredFiles} ignored`);
+        console.log(`  ${report.scanned} files read, ${report.skippedFiles} files and ${report.skippedFolders} folders skipped, ${report.ignoredFiles} ignored, ${report.silencedLines} silence marks`);
       }
       if (report.fixFirst.length) console.log(`  Fix first: ${report.fixFirst.map(clean).join(' | ')}`);
       for (const f of report.findings) {

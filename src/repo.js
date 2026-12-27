@@ -4,18 +4,19 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import { IGNORE_MARK } from '../docs/security.js';
 import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, summarise } from '../docs/report.js';
 
 const MAX_BYTES = 1_000_000;
 const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
-export function scanDirectory(root) {
+export function scanDirectory(root, { useIgnores = true } = {}) {
   const findings = [];
-  const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0 };
+  const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0, silencedLines: 0 };
   let ignored = () => false;
   try {
     const path = join(root, IGNORE_FILE);
-    if (lstatSync(path).isFile()) ignored = ignoreMatcher(readFileSync(path, 'utf8'));
+    if (useIgnores && lstatSync(path).isFile()) ignored = ignoreMatcher(readFileSync(path, 'utf8'));
   } catch {
     // No ignore file.
   }
@@ -43,16 +44,19 @@ export function scanDirectory(root) {
     const file = relative(root, path).split(sep).join('/');
     const skip = ignored(file);
     if (skip) stats.ignoredFiles++;
-    findings.push(...scanFile(file, data.toString('utf8'), skip));
+    let text = data.toString('utf8');
+    if (useIgnores) stats.silencedLines += text.split(IGNORE_MARK).length - 1;
+    else text = text.replaceAll(IGNORE_MARK, '');
+    findings.push(...scanFile(file, text, skip));
   };
 
   walk(root);
   return { ...stats, ...summarise(findings) };
 }
 
-export function scanRepository(target) {
+export function scanRepository(target, options) {
   try {
-    if (statSync(target).isDirectory()) return { target, ...scanDirectory(target) };
+    if (statSync(target).isDirectory()) return { target, ...scanDirectory(target, options) };
   } catch {
     // Not a local folder: treat it as a GitHub address below.
   }
@@ -63,7 +67,7 @@ export function scanRepository(target) {
     execFileSync('git', ['-c', 'core.symlinks=false', 'clone', '--depth', '1', '--quiet', '--',
       `https://github.com/${match[1]}/${match[2]}.git`, dir],
     { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-    return { target: `github.com/${match[1]}/${match[2]}`, ...scanDirectory(dir) };
+    return { target: `github.com/${match[1]}/${match[2]}`, ...scanDirectory(dir, options) };
   } catch (error) {
     if (error.stderr) throw new Error(`could not download it: ${String(error.stderr).trim()}`);
     throw error;

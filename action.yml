@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 22
     - shell: bash
@@ -23,7 +23,7 @@ runs:
         if [ "$SARIF" = "true" ]; then args+=(--sarif "$RUNNER_TEMP/quantum-preflight.sarif"); fi
         node "$GITHUB_ACTION_PATH/bin/quantum-preflight.js" repo "$GITHUB_WORKSPACE" "${args[@]}"
     - if: ${{ !cancelled() && inputs.sarif == 'true' }}
-      uses: github/codeql-action/upload-sarif@v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
       with:
         sarif_file: ${{ runner.temp }}/quantum-preflight.sarif
         category: quantum-preflight

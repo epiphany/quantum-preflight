@@ -4,7 +4,7 @@
 
 **Will your locks hold against a quantum computer?** A free, private, plain-language check for encryption that a future quantum computer could break.
 
-A large enough quantum computer could break RSA and elliptic-curve cryptography, which protect most websites, logins and software updates. No one knows when that will happen, but data copied today can be stored and opened later. NIST plans to deprecate those algorithms after 2030 and disallow them after 2035.
+A large enough quantum computer could break RSA and elliptic-curve cryptography, which protect most websites, logins and software updates. No one knows when that will happen, but data copied today can be stored and opened later. NIST's current plan deprecates those algorithms after 2030 and disallows them after 2035, and in December 2026 it said a faster timeline is coming.
 
 ## What it does
 
@@ -61,15 +61,27 @@ Only check servers you run or are allowed to test.
 | B | Only possible issues, or issues in test code |
 | C | Quantum-vulnerable cryptography in use |
 | D | Something outdated or unsafe today |
-| F | A private key is exposed |
+| F | A secret or private key is exposed |
 
 A finding is marked **possible** when only an algorithm's name appears. Comments are ignored. Test and example folders do not affect the grade or `--strict`, except that they are still listed.
 
-To silence a finding you have checked, put `quantum-preflight-ignore` on that line, or list paths in `.quantumpreflightignore` (`*` and `**` work). Neither hides a private key.
+To silence a finding you have checked, put `quantum-preflight-ignore` on that line, or list paths in `.quantumpreflightignore` (`*` and `**` work). Neither hides secrets, private keys or invisible characters.
+
+## Security and AI-era checks (repository scans)
+
+- Stored API keys and tokens (the value is never printed)
+- Certificate checking switched off, guessable secrets, risky command and data loading
+- AI model files and settings that can run code
+- Invisible characters and text aimed at instructing AI assistants
+- Risky GitHub workflow settings
+- Old Go, Node and Java versions that lack post-quantum defaults
+
+These are pattern checks, not a full audit. Also use GitHub code scanning, secret scanning and Dependabot.
+
+When scanning code you do not trust, add `--no-ignore` so the project cannot hide findings from you. See [KNOWLEDGE.md](KNOWLEDGE.md) for the sources behind the advice.
 
 ## Limits
 
-- It looks for cryptography problems only. For other security bugs, also use GitHub's code scanning and Dependabot.
 - This is a first check, not an audit. Finding nothing does not prove you are safe.
 - Text scanning cannot follow indirect library use.
 - It does not test VPNs or email yet.

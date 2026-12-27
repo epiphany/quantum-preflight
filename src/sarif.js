@@ -6,7 +6,7 @@ export function toSarif(reports, version) {
   const results = [];
   for (const report of reports) {
     for (const f of report.findings) {
-      if (!f.file || (f.status !== 'broken' && f.status !== 'vulnerable') || (f.test && !f.secret)) continue;
+      if (!f.file || !['broken', 'warning', 'vulnerable'].includes(f.status) || (f.test && !f.secret)) continue;
       const id = slug(f.title.replace(/^Certificate \d+ /, 'Certificate '));
       rules.set(id, { id, shortDescription: { text: f.title }, help: { text: f.fix || f.title } });
       const level = f.test || f.confidence === 'low' ? 'note' : f.status === 'broken' ? 'error' : 'warning';

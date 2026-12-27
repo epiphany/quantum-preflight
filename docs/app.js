@@ -5,7 +5,7 @@ import { scanGitHub } from './github.js';
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
-const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', safe: 'Good', info: 'Note' };
+const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 
 function element(tag, text, className) {

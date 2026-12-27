@@ -1,5 +1,6 @@
 // Shared by the command line and the web page: which files to read, and how to sum up the results.
-import { analyze } from './core.js';
+import { analyze, stripComments } from './core.js';
+import { securityFindings } from './security.js';
 
 export const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'target', '.venv', 'venv', '__pycache__']);
 export const IGNORE_FILE = '.quantumpreflightignore';
@@ -29,21 +30,28 @@ export function scanFile(file, text, ignored = false) {
         title: 'Private key stored in the repository',
         detail: 'Anyone who can read the repository, or its history, can copy it.',
         fix: 'Replace the key, then remove it from the repository and its history. A key used only in tests can stay if it protects nothing.' });
-    } else if (!ignored && !PROSE.test(file)) out.push({ file, test, confidence: 'high', ...f });
+    } else if (!ignored && !PROSE.test(file)) out.push({ file, test, confidence: 'high', area: 'crypto', ...f });
+  }
+  // An ignore file never hides secrets or hidden characters.
+  const security = securityFindings(file, text, stripComments(text, file), { codeRules: !ignored && !PROSE.test(file) });
+  for (const f of security) {
+    if (ignored && !f.secret && f.area !== 'ai') continue;
+    out.push({ file, test, ...f, confidence: test ? 'low' : f.confidence });
   }
   return out;
 }
 
-const ORDER = { broken: 0, vulnerable: 1, safe: 2, info: 3 };
-const weight = (f) => (f.test ? 20 : 0) + (f.confidence === 'low' ? 10 : 0) + (f.secret ? -1 : ORDER[f.status] ?? 3);
+const ORDER = { broken: 0, warning: 1, vulnerable: 2, safe: 3, info: 4 };
+const weight = (f) => (f.test ? 20 : 0) + (f.confidence === 'low' ? 10 : 0) + (f.secret ? -1 : ORDER[f.status] ?? 4);
 
 // True when a finding is solid enough to count against the grade or fail a build.
-export const counts = (f) => (f.status === 'private' || ((f.status === 'broken' || f.status === 'vulnerable') && !f.test && f.confidence !== 'low'));
+const PROBLEM = new Set(['broken', 'warning', 'vulnerable']);
+export const counts = (f) => (f.status === 'private' || (PROBLEM.has(f.status) && !f.test && f.confidence !== 'low'));
 
 export function summarise(findings) {
   findings.sort((a, b) => weight(a) - weight(b) || (a.file ?? '').localeCompare(b.file ?? ''));
   const solid = findings.filter(counts);
-  const problems = findings.filter((f) => f.status === 'broken' || f.status === 'vulnerable');
+  const problems = findings.filter((f) => PROBLEM.has(f.status));
   let grade = null;
   if (solid.some((f) => f.secret || f.status === 'private')) grade = 'F';
   else if (solid.some((f) => f.status === 'broken')) grade = 'D';
@@ -51,7 +59,8 @@ export function summarise(findings) {
   else if (problems.length) grade = 'B';
   else if (findings.some((f) => f.status === 'safe')) grade = 'A';
   const verdict = {
-    F: 'A private key is exposed', D: 'Needs attention now', C: 'Not quantum-safe yet',
+    F: 'A secret or private key is exposed', D: 'Needs attention now',
+    C: solid.some((f) => f.status === 'vulnerable') ? 'Not quantum-safe yet' : 'Security warnings to review',
     B: 'Only possible or test-code issues found', A: 'Post-quantum protection found, no problems seen',
   }[grade] ?? 'Nothing recognised. That does not prove it is safe';
   const fixFirst = solid.slice(0, 3).map((f) => `${f.file ? `${f.file}: ` : ''}${f.title}`);

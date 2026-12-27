@@ -1,6 +1,8 @@
 // Quantum Preflight analysis core. Runs unchanged in the browser and in Node. No dependencies.
 
-export const PQ_GROUPS = { 0x11ec: 'X25519MLKEM768', 0x11eb: 'SecP256r1MLKEM768', 0x11ed: 'SecP384r1MLKEM1024' };
+import { IGNORE_MARK, pieces } from './security.js';
+
+export const PQ_GROUPS = { 0x11ec: 'X25519MLKEM768', 0x11eb: 'SecP256r1MLKEM768', 0x11ed: 'SecP384r1MLKEM1024', 0x0201: 'MLKEM768', 0x0202: 'MLKEM1024' };
 
 const RANK = { private: 4, broken: 3, vulnerable: 2, safe: 1, info: 0 };
 
@@ -195,13 +197,26 @@ function sshFinding(type, data) {
 const HASH_STYLE = new Set(['py', 'rb', 'sh', 'bash', 'zsh', 'yml', 'yaml', 'toml', 'conf', 'cfg', 'ini', 'pl', 'r', 'tf', 'env', 'properties', 'dockerfile']);
 const C_STYLE = new Set(['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'java', 'kt', 'kts', 'scala', 'go', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'swift', 'm', 'dart', 'php']);
 
+// A regular expression would rescan the file for every unclosed marker; this reads it once.
+function blankBetween(text, open, close) {
+  let out = '';
+  let from = 0;
+  for (let at = text.indexOf(open); at >= 0; at = text.indexOf(open, from)) {
+    const end = text.indexOf(close, at + open.length);
+    if (end < 0) break;
+    out += text.slice(from, at) + text.slice(at, end + close.length).replace(/[^\n]/g, ' ');
+    from = end + close.length;
+  }
+  return out + text.slice(from);
+}
+
 // Blanks out comments, keeping strings (algorithm names live there) and line numbers.
 export function stripComments(text, filename = '') {
   const base = filename.split('/').pop().toLowerCase();
   const ext = base.includes('.') ? base.split('.').pop() : base;
   const slash = C_STYLE.has(ext);
   const hash = HASH_STYLE.has(ext) || ext === 'php' || /(^|_)config$/.test(base) || base === 'nginx';
-  if (ext === 'html' || ext === 'xml') return text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+  if (ext === 'html' || ext === 'xml') return blankBetween(text, '<!--', '-->');
   if (!slash && !hash) return text.replace(/^[ \t]*(?:#|\/\/).*$/gm, '');
   if (ext === 'py') text = text.replace(/^([ \t]*)[rRbBuU]?("""|''')[\s\S]*?\2/gm, (c) => c.replace(/[^\n]/g, ' '));
 
@@ -233,8 +248,11 @@ export function stripComments(text, filename = '') {
 }
 
 const SAFE_RULES = [
-  [/X25519MLKEM768|SecP256r1MLKEM768|SecP384r1MLKEM1024|mlkem768x25519(?:-sha256)?|mlkem\d+nistp\d+(?:-sha\d+)?|sntrup761x25519(?:-sha512)?(?:@openssh\.com)?/gi, 'Hybrid post-quantum key exchange'],
-  [/\b(?:ML-?KEM|ML-?DSA|SLH-?DSA)(?:-[A-Za-z0-9-]+)?\b/gi, 'NIST post-quantum algorithm'],
+  [/X25519MLKEM768|SecP256r1MLKEM768|mlkem768x25519(?:-sha256)?|mlkem768nistp256(?:-sha256)?|sntrup761x25519(?:-sha512)?(?:@openssh\.com)?/gi, 'Hybrid post-quantum key exchange'],
+  [/SecP384r1MLKEM1024|mlkem1024nistp384(?:-sha384)?/gi, 'Hybrid post-quantum key exchange, highest level'],
+  [/\b(?:ssh-)?ml-?dsa-?(?:44|65|87)[-_](?:with[-_])?(?:ed25519|ed448|ecdsa[-_\w]{0,20}|rsa[-_\w]{0,20})(?:@openssh\.com)?/gi, 'Hybrid post-quantum signature'],
+  [/\bML[-_]?KEM[-_]?512\b|\bML[-_]?DSA[-_]?44\b/gi, 'Post-quantum algorithm at its lowest security level'],
+  [/\b(?:ML[-_]?KEM|ML[-_]?DSA|SLH[-_]?DSA)(?:[-_]?[A-Za-z0-9]{1,8}){0,4}\b|\b(?:HQC-(?:128|192|256)|FN-DSA(?:-\d+)?|XMSS)\b/gi, 'NIST post-quantum algorithm'],
 ];
 
 const FIX_OLD_TLS = 'Allow TLS 1.2 and 1.3 only.';
@@ -259,7 +277,7 @@ const RULES = [
     mention: /\bECDHE?\b|\bX25519\b|\bX448\b|\bcurve25519(?:-sha256)?\b|\bDHE\b|\bDiffie[- ]?Hellman\b/i },
 ];
 
-export const IGNORE_MARK = 'quantum-preflight-ignore';
+export { IGNORE_MARK };
 
 function scanText(text, filename) {
   const hits = new Map();
@@ -270,8 +288,11 @@ function scanText(text, filename) {
     hits.set(key, hit);
   };
   const original = text.split('\n');
-  stripComments(text, filename).split('\n').forEach((raw, i) => {
+  stripComments(text, filename).split('\n').forEach((whole, i) => {
     if (original[i].includes(IGNORE_MARK)) return;
+    for (const raw of pieces(whole)) scanLine(raw, i);
+  });
+  function scanLine(raw, i) {
     let line = raw;
     for (const [pattern, title] of SAFE_RULES) {
       line = line.replace(pattern, () => { add('safe', title, '', 'high', i + 1); return ' '; });
@@ -292,7 +313,7 @@ function scanText(text, filename) {
       if (rule.usage.test(line) || (/-newkey|ssh-keygen/.test(raw) && rule.usage.test(raw))) add(rule.status, rule.title, rule.fix, 'high', i + 1);
       else if (rule.mention.test(line)) add(rule.status, rule.title, rule.fix, 'low', i + 1);
     }
-  });
+  }
   return [...hits.values()].map(({ status, title, fix, confidence, lines }) => {
     const list = [...lines];
     const where = `Line${list.length > 1 ? 's' : ''} ${list.slice(0, 10).join(', ')}${list.length > 10 ? ' and more' : ''}.`;
@@ -316,7 +337,7 @@ export function analyze(input, options = {}) {
   }
 
   let certificates = 0;
-  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]{0,40000}?)-----END \1-----/g, (block, type, body) => {
+  text = text.replace(/-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+\/=\s]*)-----END \1-----/g, (block, type, body) => {
     try {
       const der = fromBase64(body);
       if (type === 'CERTIFICATE') {
