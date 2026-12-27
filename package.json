@@ -1,0 +1,12 @@
+{
+  "name": "quantum-preflight",
+  "version": "0.1.0",
+  "description": "Plain-language check for quantum-vulnerable encryption",
+  "type": "module",
+  "bin": { "quantum-preflight": "bin/quantum-preflight.js" },
+  "files": ["bin", "src", "docs"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "homepage": "https://quantumpreflight.com",
+  "license": "MIT"
+}

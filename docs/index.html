@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Quantum Preflight: is your encryption quantum-ready?</title>
+<meta name="description" content="A free, private, plain-language check for quantum-vulnerable encryption.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+  <p class="brand">Quantum Preflight</p>
+  <h1>Will your locks hold against a quantum computer?</h1>
+  <p>One day a large quantum computer could open much of today's encryption. Data copied now can be saved and opened then. Check what you use. Nothing you paste leaves your device.</p>
+</header>
+
+<section aria-labelledby="check">
+  <h2 id="check">Check a key, certificate or config</h2>
+  <label for="input">Paste a certificate, a <strong>public</strong> key, or server settings</label>
+  <textarea id="input" rows="8" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;ssh-ed25519 AAAA…&#10;ssl_protocols TLSv1.2 TLSv1.3;"></textarea>
+  <p class="row">
+    <button id="run" type="button">Check it</button>
+    <button id="example" type="button" class="quiet">Try an example</button>
+    <label class="file">Open a file <input id="file" type="file"></label>
+  </p>
+  <div id="result" aria-live="polite"></div>
+</section>
+
+<section>
+  <h2>What should I do?</h2>
+  <h3>Everyone</h3>
+  <ul>
+    <li>Keep your phone, computer and browser up to date. That is how most people will get post-quantum protection.</li>
+    <li>For private chats, pick an app that says it uses post-quantum encryption. Signal and Apple's iMessage do on current versions.</li>
+    <li>Ignore anyone selling a "quantum-proof" gadget or asking for your passwords to "upgrade" you.</li>
+  </ul>
+  <h3>Small business</h3>
+  <ul>
+    <li>Ask your web host, payment provider and IT supplier: "When will you support post-quantum encryption?"</li>
+    <li>List the data that must stay secret for 10 years or more. Protect that first.</li>
+  </ul>
+  <h3>Developers and admins</h3>
+  <ul>
+    <li>Turn on X25519MLKEM768 for TLS, and a post-quantum key exchange for SSH.</li>
+    <li>Use the command-line tool to check a live website.</li>
+    <li>NIST plans to deprecate RSA and elliptic-curve cryptography after 2030 and disallow it after 2035.</li>
+  </ul>
+</section>
+
+<footer>
+  <p>This is a first check, not an audit. Finding nothing does not prove you are safe.</p>
+  <p>Free and open source (MIT).</p>
+</footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

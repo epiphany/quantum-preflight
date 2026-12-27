@@ -1,0 +1,19 @@
+name: Quantum Preflight
+description: Check a repository for weak and quantum-vulnerable cryptography
+inputs:
+  strict:
+    description: Fail the job when anything needs replacing
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - shell: bash
+      env:
+        STRICT: ${{ inputs.strict }}
+      run: |
+        flag=""
+        if [ "$STRICT" = "true" ]; then flag="--strict"; fi
+        node "$GITHUB_ACTION_PATH/bin/quantum-preflight.js" repo "$GITHUB_WORKSPACE" $flag
