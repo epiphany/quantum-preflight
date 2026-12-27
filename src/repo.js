@@ -5,7 +5,9 @@ import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } f
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { IGNORE_MARK } from '../docs/security.js';
-import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, summarise } from '../docs/report.js';
+import { KEY_FILE, notOpened } from '../docs/keyfile.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, scanKeyFile, summarise } from '../docs/report.js';
+import { openKeyFile } from './keyfile.js';
 
 const MAX_BYTES = 1_000_000;
 const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
@@ -33,17 +35,22 @@ export function scanDirectory(root, { useIgnores = true } = {}) {
   };
 
   const read = (path) => {
+    const file = relative(root, path).split(sep).join('/');
+    const skip = ignored(file);
     let data = null;
+    let problem = 'It could not be read from the disk.';
     try {
       if (statSync(path).size <= MAX_BYTES) data = readFileSync(path);
+      else problem = 'It is larger than 1 MB.';
     } catch {
       // Unreadable files are counted as skipped.
     }
-    if (!data || data.includes(0)) return void stats.skippedFiles++;
+    const keys = data ? openKeyFile(data, { filename: file }) : KEY_FILE.test(file) ? { read: false, findings: [notOpened(problem)] } : null;
+    if (keys) findings.push(...scanKeyFile(file, keys.findings, skip));
+    if (keys ? !keys.read : !data || data.includes(0)) return void stats.skippedFiles++;
     stats.scanned++;
-    const file = relative(root, path).split(sep).join('/');
-    const skip = ignored(file);
     if (skip) stats.ignoredFiles++;
+    if (keys) return;
     let text = data.toString('utf8');
     if (useIgnores) stats.silencedLines += text.split(IGNORE_MARK).length - 1;
     else text = text.replaceAll(IGNORE_MARK, '');

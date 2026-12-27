@@ -10,3 +10,4 @@ Last reviewed: 2026-12-27. Review monthly: this field is moving quickly.
 | Chrome | Public chains with a P-256 CA lose default trust on 15 March 2027 | [Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/) |
 | SSH | OpenSSH 10.0 uses a post-quantum key exchange by default | [Overview](https://silastron.com/2026/12/06/can-your-cryptographic-stack-support-post-quantum-cryptography-yet/) |
 | TLS defaults | OpenSSL 3.5, Go 1.24, Node 22.20 / 24.5 and Java 27 offer X25519MLKEM768 by default | [Overview](https://dev.to/syed_anzar/post-quantum-cryptography-migration-what-the-december-2026-deadlines-mean-for-your-tls-ssh-and-i8b) |
+| Key files | PKCS#12 layout and its password check; a Java keystore stores certificates unencrypted | [RFC 7292](https://www.rfc-editor.org/rfc/rfc7292) |

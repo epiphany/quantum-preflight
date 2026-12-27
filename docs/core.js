@@ -6,7 +6,7 @@ export const PQ_GROUPS = { 0x11ec: 'X25519MLKEM768', 0x11eb: 'SecP256r1MLKEM768'
 
 const RANK = { private: 5, broken: 4, warning: 3, vulnerable: 2, safe: 1, info: 0 };
 
-const finding = (status, title, detail, fix = '') => ({ status, title, detail, fix });
+export const finding = (status, title, detail, fix = '') => ({ status, title, detail, fix });
 
 const FIX_SIGN = 'Plan a move to ML-DSA (FIPS 204) or SLH-DSA (FIPS 205) as your software and providers add support.';
 const FIX_KEX = 'Turn on hybrid post-quantum key exchange (X25519MLKEM768). Update the software or ask your host.';
@@ -32,7 +32,7 @@ function read(buf, at) {
   return { tag, body: buf.subarray(start, start + len), end: start + len };
 }
 
-function children(buf) {
+export function children(buf) {
   const out = [];
   for (let at = 0; at < buf.length;) {
     const node = read(buf, at);
@@ -42,7 +42,7 @@ function children(buf) {
   return out;
 }
 
-function oid(body) {
+export function oid(body) {
   const parts = [];
   let value = 0;
   for (const byte of body) {
@@ -58,7 +58,7 @@ function oid(body) {
   return parts.join('.');
 }
 
-function bitLength(bytes) {
+export function bitLength(bytes) {
   let i = 0;
   while (i < bytes.length && bytes[i] === 0) i++;
   if (i === bytes.length) return 0;
@@ -72,14 +72,14 @@ function bitLength(bytes) {
 const RISK = 'Why it matters: software that loads it will fail. That can cause an outage, and if the program carries on without checking certificates or without encryption, someone on the network could read or change the data.';
 const FIX_DAMAGED = 'Replace it with a fresh copy from its source, and make sure the program stops when loading fails. An intentionally broken test file can stay.';
 
-const damaged = (what, proof, where) => ({
+export const damaged = (what, proof, where) => ({
   ...finding('warning', `Damaged ${what}`, `${where}Confirmed: ${proof} ${RISK}`, FIX_DAMAGED), confidence: 'high', area: 'security',
 });
 const unchecked = (what, where) => finding('info', `Not checked: ${what}`,
   `${where}This tool could not read it. That does not show it is damaged: it may be a placeholder or a format the tool does not support.`);
 
 // Returns why the DER cannot be complete, or null when that cannot be proved.
-function derProof(buf) {
+export function derProof(buf) {
   if (buf[0] !== 0x30) return null;
   const spans = [[0, buf.length, true]];
   while (spans.length) {
@@ -153,7 +153,7 @@ function algorithmFinding(id) {
   return pq ? finding('safe', `${pq}: post-quantum`, 'This is a NIST post-quantum algorithm.') : null;
 }
 
-function structureFindings(type, der) {
+export function structureFindings(type, der) {
   const { keys, ids } = readStructure(der);
   const found = keys.length ? keys : [...ids].map(algorithmFinding).filter(Boolean);
   if (keys.length) found.push(...[...ids].filter((id) => WEAK_SIGNATURES[id]).map(algorithmFinding));
@@ -253,7 +253,7 @@ export function rsaFinding(bits) {
 }
 
 // spki is the body of a SubjectPublicKeyInfo SEQUENCE.
-function describeKey(spki) {
+export function describeKey(spki) {
   const [alg, bits] = children(spki);
   const [id, params] = children(alg.body);
   const name = oid(id.body);

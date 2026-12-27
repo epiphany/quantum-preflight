@@ -1,9 +1,10 @@
 // Scans a public GitHub repository from the browser.
-import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, summarise } from './report.js';
+import { KEY_FILE, notOpened, openKeyFile } from './keyfile.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, scanKeyFile, summarise } from './report.js';
 
 const MAX_FILES = 300;
 const MAX_BYTES = 300_000;
-const BINARY = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|7z|jar|class|exe|dll|so|dylib|bin|woff2?|ttf|eot|mp[34]|mov|wasm|p12|pfx|der)$/i;
+const BINARY = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|7z|jar|class|exe|dll|so|dylib|bin|woff2?|ttf|eot|mp[34]|mov|wasm)$/i;
 const ADDRESS = /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
 export async function scanGitHub(address, progress = () => {}) {
@@ -24,28 +25,38 @@ export async function scanGitHub(address, progress = () => {}) {
     const url = [owner, name, ...branch.split('/'), ...path.split('/')].map(encodeURIComponent).join('/');
     const response = await fetch(`https://raw.githubusercontent.com/${url}`);
     if (!response.ok) throw new Error('download failed');
-    return response.text();
+    return new Uint8Array(await response.arrayBuffer());
   };
 
   const files = listing.tree.filter((e) => e.type === 'blob');
-  const readable = files.filter((e) => e.mode !== '120000' && e.size <= MAX_BYTES && !BINARY.test(e.path)
+  const wanted = files.filter((e) => e.mode !== '120000' && !BINARY.test(e.path)
     && !e.path.split('/').slice(0, -1).some((part) => SKIP_DIRS.has(part)));
+  // Key files go first, so a large repository cannot push them past the limit.
+  const readable = wanted.filter((e) => e.size <= MAX_BYTES).sort((a, b) => KEY_FILE.test(b.path) - KEY_FILE.test(a.path));
   const chosen = readable.slice(0, MAX_FILES);
   let ignored = () => false;
-  if (chosen.some((e) => e.path === IGNORE_FILE)) ignored = ignoreMatcher(await raw(IGNORE_FILE));
+  if (readable.some((e) => e.path === IGNORE_FILE)) ignored = ignoreMatcher(new TextDecoder().decode(await raw(IGNORE_FILE)));
 
   const findings = [];
+  for (const { path } of wanted.filter((e) => e.size > MAX_BYTES && KEY_FILE.test(e.path))) {
+    findings.push(...scanKeyFile(path, [notOpened('It is larger than 300 KB. The command-line tool reads files up to 1 MB.')], ignored(path)));
+  }
   let scanned = 0;
   let ignoredFiles = 0;
   for (let i = 0; i < chosen.length; i += 8) {
     await Promise.all(chosen.slice(i, i + 8).map(async ({ path }) => {
-      let text;
-      try { text = await raw(path); } catch { return; }
-      if (text.includes('\0')) return;
-      scanned++;
       const skip = ignored(path);
+      let bytes;
+      try { bytes = await raw(path); } catch {
+        if (KEY_FILE.test(path)) findings.push(...scanKeyFile(path, [notOpened('It could not be downloaded.')], skip));
+        return;
+      }
+      const keys = await openKeyFile(bytes, { filename: path });
+      if (keys) findings.push(...scanKeyFile(path, keys.findings, skip));
+      if (keys ? !keys.read : bytes.includes(0)) return;
+      scanned++;
       if (skip) ignoredFiles++;
-      findings.push(...scanFile(path, text, skip));
+      if (!keys) findings.push(...scanFile(path, new TextDecoder().decode(bytes), skip));
     }));
     progress(Math.min(i + 8, chosen.length), chosen.length);
   }

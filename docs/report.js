@@ -20,16 +20,18 @@ export function ignoreMatcher(text = '') {
   return (file) => patterns.some((p) => p.test(file));
 }
 
+const storedKey = (file, test) => ({ file, test, status: 'broken', secret: true, confidence: test ? 'low' : 'high', lines: [1],
+  title: 'Private key stored in the repository',
+  detail: 'Anyone who can read the repository, or its history, can copy it.',
+  fix: 'Replace the key, then remove it from the repository and its history. A key used only in tests can stay if it protects nothing.' });
+
 // Findings for one file of a repository.
 export function scanFile(file, text, ignored = false) {
   const test = TEST.test(file);
   const out = [];
   for (const f of analyze(text, { filename: file }).findings) {
     if (f.status === 'private') {
-      out.push({ file, test, status: 'broken', secret: true, confidence: test ? 'low' : 'high', lines: [1],
-        title: 'Private key stored in the repository',
-        detail: 'Anyone who can read the repository, or its history, can copy it.',
-        fix: 'Replace the key, then remove it from the repository and its history. A key used only in tests can stay if it protects nothing.' });
+      out.push(storedKey(file, test));
     } else if (!ignored && !PROSE.test(file)) out.push({ file, test, confidence: 'high', area: 'crypto', ...f });
   }
   // An ignore file never hides secrets or hidden characters.
@@ -37,6 +39,22 @@ export function scanFile(file, text, ignored = false) {
   for (const f of security) {
     if (ignored && !f.secret && f.area !== 'ai') continue;
     out.push({ file, test, ...f, confidence: test ? 'low' : f.confidence });
+  }
+  return out;
+}
+
+// Findings for one key file of a repository, from readKeyFile.
+export function scanKeyFile(file, found, ignored = false) {
+  const test = TEST.test(file);
+  const out = [];
+  for (const f of found) {
+    if (f.status === 'private') out.push(storedKey(file, test));
+    else if (ignored) continue;
+    else if (f.locked) {
+      out.push({ ...f, file, test, area: 'security', status: 'warning', confidence: test ? 'low' : 'high', lines: [1],
+        title: 'Password-protected private key stored in the repository',
+        fix: 'Move it out of the repository. If its password was ever short, shared or stored nearby, replace the key.' });
+    } else out.push({ file, test, confidence: 'high', area: 'crypto', ...f });
   }
   return out;
 }
@@ -62,7 +80,7 @@ export function summarise(findings) {
     F: 'A secret or private key is exposed', D: 'Needs attention now',
     C: solid.some((f) => f.status === 'vulnerable') ? 'Not quantum-safe yet' : 'Security warnings to review',
     B: 'Only possible or test-code issues found', A: 'Post-quantum protection found, no problems seen',
-  }[grade] ?? 'Nothing recognised. That does not prove it is safe';
+  }[grade] ?? (findings.some((f) => f.unopened) ? 'Not everything could be opened, so this is not a pass' : 'Nothing recognised. That does not prove it is safe');
   const fixFirst = solid.slice(0, 3).map((f) => `${f.file ? `${f.file}: ` : ''}${f.title}`);
   return { grade, verdict, fixFirst, findings };
 }

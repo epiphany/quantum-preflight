@@ -17,8 +17,9 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 
 ## Design
 - `docs/core.js`: one analysis engine shared by the web page and the command line.
+- `docs/keyfile.js`: reads binary key files for both. `src/keyfile.js` adds Node's hashing to it.
 - `docs/`: static site. No server, accounts, tracking or uploads.
-- `src/repo.js`: reads every text file in a folder or GitHub repository. It never runs anything from it.
+- `src/repo.js`: reads every text and key file in a folder or GitHub repository. It never runs anything from it.
 - `src/tls.js`: offers one key-exchange group with no key share and reads which group the server asks for. No cryptography is implemented.
 - No third-party packages, so there is little to audit.
 

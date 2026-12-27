@@ -1,4 +1,5 @@
 import { analyze } from './core.js';
+import { openKeyFile } from './keyfile.js';
 import { summarise } from './report.js';
 import { scanGitHub } from './github.js';
 
@@ -78,7 +79,13 @@ document.getElementById('file').addEventListener('change', async (event) => {
   event.target.value = '';
   if (!file) return;
   if (file.size > 2_000_000) return result.replaceChildren(element('p', 'That file is larger than 2 MB.'));
-  input.value = await file.text();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const keys = await openKeyFile(bytes, { filename: file.name });
+  if (keys) {
+    input.value = '';
+    return show(result, summarise(keys.findings), file.name);
+  }
+  input.value = new TextDecoder().decode(bytes);
   run();
 });
 

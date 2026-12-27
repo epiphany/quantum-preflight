@@ -3,6 +3,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { analyze } from '../docs/core.js';
 import { counts, summarise } from '../docs/report.js';
+import { openKeyFile } from '../src/keyfile.js';
 import { checkSsh } from '../src/ssh.js';
 import { toSarif } from '../src/sarif.js';
 import { checkSite } from '../src/site.js';
@@ -18,7 +19,7 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
   quantum-preflight repo owner/name        (a GitHub repository, or a folder: quantum-preflight repo .)
   quantum-preflight site example.com [more.example.org:8443]
   quantum-preflight ssh host.example.com[:22]
-  quantum-preflight file server.crt id_ed25519.pub nginx.conf
+  quantum-preflight file server.crt keystore.p12 id_ed25519.pub nginx.conf
 
   --fail-on L  with check: secrets, broken (default), warning or quantum
   --json     machine-readable output
@@ -35,7 +36,11 @@ const clean = (text) => String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 function check(folder, values) {
   const level = values['fail-on'] ?? 'broken';
   const report = { target: folder, ...scanDirectory(folder, { useIgnores: !values['no-ignore'] }) };
-  if (!report.scanned) throw new Error(`no readable files in ${folder}, so nothing was checked`);
+  const closed = report.findings.filter((f) => f.unopened);
+  if (!report.scanned) {
+    const names = closed.map((f) => `\n  Not opened: ${clean(f.file)}: ${clean(f.detail)}`).join('');
+    throw new Error(`no readable files in ${folder}, so nothing was checked${names}`);
+  }
   const stop = blockers(report.findings, level);
   if (values.sarif) writeSarif(values.sarif, [report]);
   if (values.json) console.log(JSON.stringify({ passed: !stop.length, failOn: level, ...report }, null, 2));
@@ -43,8 +48,9 @@ function check(folder, values) {
     for (const f of stop) {
       console.log(`  ${clean(f.file)}: ${clean(f.title)}\n      ${clean(f.detail)}${f.fix ? `\n      Fix: ${clean(f.fix)}` : ''}`);
     }
+    for (const f of closed.filter((c) => !stop.includes(c))) console.log(`  Not opened: ${clean(f.file)}: ${clean(f.detail)}`);
     const others = report.findings.filter((f) => counts(f) && !stop.includes(f)).length;
-    console.log(`\nQuantum Preflight: ${stop.length ? `STOPPED, ${stop.length} to fix before release` : 'PASSED'} (${report.scanned} files, fail-on ${level})`);
+    console.log(`\nQuantum Preflight: ${stop.length ? `STOPPED, ${stop.length} to fix before release` : 'PASSED'} (${report.scanned} files, fail-on ${level}${closed.length ? `, ${closed.length} key ${closed.length === 1 ? 'file' : 'files'} not opened` : ''})`);
     if (others) console.log(`${others} lower-priority findings. See them with: quantum-preflight repo ${clean(folder)}`);
   }
   return stop.length ? 1 : 0;
@@ -85,7 +91,9 @@ async function main() {
         reports.push(await checkSite(url.hostname.replace(/^\[|\]$/g, ''), Number(url.port || 443)));
       } else {
         if (statSync(target).size > 2_000_000) throw new Error('file is larger than 2 MB');
-        reports.push({ target, ...summarise(analyze(readFileSync(target, 'utf8'), { filename: target }).findings) });
+        const data = readFileSync(target);
+        const { findings } = openKeyFile(data, { filename: target }) ?? analyze(data.toString('utf8'), { filename: target });
+        reports.push({ target, ...summarise(findings) });
       }
     } catch (error) {
       failed = true;
@@ -115,4 +123,4 @@ async function main() {
   return values.strict && bad ? 1 : 0;
 }
 
-process.exitCode = await main().catch((error) => { console.error(clean(error.message)); return 2; });
+process.exitCode = await main().catch((error) => { console.error(error.message.split('\n').map(clean).join('\n')); return 2; });

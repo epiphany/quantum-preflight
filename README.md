@@ -12,6 +12,7 @@ A large enough quantum computer could break RSA and elliptic-curve cryptography,
 |---|---|---|
 | Whole GitHub repository | Public ones | Yes, and local folders |
 | Certificates and public keys | Yes | Yes |
+| Binary key files: `.der`, `.cer`, `.p12`, `.pfx`, `.jks` | Yes | Yes |
 | SSH public keys | Yes | Yes |
 | Server settings and code snippets | Yes | Yes |
 | Live website: post-quantum key exchange and certificate chain | No (browsers can't) | Yes |
@@ -49,7 +50,7 @@ npx github:epiphany/quantum-preflight#v0.5.0 site example.com --strict   # fail 
     sarif: 'true'     # Security tab; the job needs: security-events: write
 ```
 
-The repository scan reads the latest version only, not history. It skips dependency and build folders, binary files and files over 1 MB. In documentation and lock files it reports only private keys.
+The repository scan reads the latest version only, not history. It skips dependency and build folders, files over 1 MB and binary files other than keys and certificates. In documentation and lock files it reports only private keys.
 
 Only check servers you run or are allowed to test.
 
@@ -99,6 +100,8 @@ preflight:
 
 **Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.
 
+Key files that could not be opened are listed as **Not opened** and do not stop the release by themselves.
+
 Folders such as `node_modules`, `dist` and `build` are skipped. To check built output, name it: `check dist`. A git hook can be bypassed with `--no-verify`, so also run the check in your pipeline.
 
 ## Reading the results
@@ -113,7 +116,20 @@ Folders such as `node_modules`, `dist` and `build` are skipped. To check built o
 
 A finding is marked **possible** when only an algorithm's name appears. Comments are ignored. Test and example folders do not affect the grade or `--strict`, except that they are still listed.
 
-To silence a finding you have checked, put `quantum-preflight-ignore` on that line, or list paths in `.quantumpreflightignore` (`*` and `**` work). Neither hides secrets, private keys or invisible characters.
+To silence a finding you have checked, put `quantum-preflight-ignore` on that line, or list paths in `.quantumpreflightignore` (`*` and `**` work). Neither hides secrets, private keys that anyone can open, or invisible characters.
+
+## Key files
+
+Binary key files are recognised by their contents, not their names.
+
+| What is found | Result |
+|---|---|
+| A private key with no password, or an empty one | F: anyone with the file can use it |
+| A private key behind a password | Warning in a repository scan, because a copy can be guessed at forever |
+| Certificates, including those in a Java keystore | Checked like any other certificate |
+| Anything encrypted, too large or in an unknown format | Listed as not opened |
+
+The only password ever tried is an empty one.
 
 ## Security and AI-era checks (repository scans)
 
