@@ -7,7 +7,7 @@ import { scanGitHub } from './github.js';
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 
@@ -119,8 +119,9 @@ document.getElementById('repo-form').addEventListener('submit', async (event) =>
   const status = element('p', 'Looking up the repository…');
   repoResult.replaceChildren(status);
   try {
-    const report = await scanGitHub(document.getElementById('repo').value, (done, total) => { status.textContent = `Reading files: ${done} of ${total}`; });
-    const note = `${report.scanned} ${report.scanned === 1 ? 'file' : 'files'} read, ${report.notRead} not read, ${report.ignoredFiles} ignored.${report.partial ? ' This is a partial scan of a large repository. Use the command-line tool for all of it.' : ''}`;
+    const report = await scanGitHub(document.getElementById('repo').value, (text) => { status.textContent = text; });
+    const n = (count) => count.toLocaleString('en');
+    const note = `${n(report.scanned)} ${report.scanned === 1 ? 'file' : 'files'} read, ${n(report.notRead)} not read (images, other binary files, dependency folders and files over 1 MB), ${n(report.ignoredFiles)} ignored.${report.partial ? ` This scan is incomplete: ${report.failed ? `${n(report.failed)} files could not be downloaded` : 'GitHub did not list every file'}. Try again later, or use the command-line tool.` : ' The whole repository was scanned.'}`;
     show(repoResult, report, note);
     downloads(repoResult, report);
   } catch (error) {

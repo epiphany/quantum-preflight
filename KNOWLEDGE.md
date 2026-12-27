@@ -18,3 +18,16 @@ Last reviewed: 2026-12-27. Review monthly: this field is moving quickly.
 | Known flaws | OSV.dev collects advisories from GitHub, PyPI, Go, Rust and others | [OSV](https://osv.dev) |
 | KyberSlash | Some Kyber libraries leak secrets through division timing; `pqc_kyber` has no fixed version | [RUSTSEC-2023-0079](https://rustsec.org/advisories/RUSTSEC-2023-0079.html) |
 | Key files | PKCS#12 layout and its password check; a Java keystore stores certificates unencrypted | [RFC 7292](https://www.rfc-editor.org/rfc/rfc7292) |
+| CNSA 2.0 list | ML-KEM-1024, ML-DSA-87, LMS and XMSS for software and firmware, AES-256, SHA-384 or SHA-512. No SLH-DSA. Equipment that cannot support it is phased out by 31 December 2030, and use is mandatory by 31 December 2031 | [NSA](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF) * |
+| Canada | First plan in April 2026, high-priority systems by the end of 2031, the rest by the end of 2035 | [ITSM.40.001](https://www.cyber.gc.ca/en/guidance/roadmap-migration-post-quantum-cryptography-government-canada-itsm40001) * |
+| United Kingdom | Plan by 2028, highest priority by 2031, everything by 2035. The guidance gives years, so the tool uses the last day of each | [NCSC](https://www.ncsc.gov.uk/guidance/pqc-migration-timelines) * |
+| European Union | Start by the end of 2026, high-risk uses by the end of 2030, medium-risk by the end of 2035 | [Roadmap](https://digital-strategy.ec.europa.eu/en/library/coordinated-implementation-roadmap-transition-post-quantum-cryptography) * |
+| Australia | RSA, Diffie-Hellman, ECDH, ECDSA, ML-KEM-768, ML-DSA-65 and SHA-256 are not approved beyond 2030. We could not confirm its position on SLH-DSA, so the tool asks you to check | [ISM](https://www.cyber.gov.au/business-government/secure-design/planning-for-post-quantum-cryptography) * |
+| Windows and P-256 | Windows drops P-256 root certificates on 23 February 2027. Edge, Firefox and Apple follow Chrome's date of 15 March 2027 | [Summary](https://windowsforum.com/news/windows-p-256-root-trust-ends-february-23-2027-as-browsers-prepare-merkle-tree-certificates.458428/) * |
+| Certificate lifetime | New public TLS certificates last 100 days at most from 15 March 2027 | [CA/Browser Forum](https://cabforum.org/) * |
+| Login tokens | ML-DSA is standardised for JSON Web Tokens | [RFC 9964](https://www.rfc-editor.org/info/rfc9964/) |
+| nginx | OpenSSL 3.5 offers the hybrid group by default. The system crypto policy of RHEL 9 and Amazon Linux 2023 leaves it out | [nginx](https://blog.nginx.org/blog/pqc-nginx), [overview](https://www.getpagespeed.com/server-setup/nginx/nginx-post-quantum-cryptography) |
+
+\* Checked through quotations and summaries, not by reading the original document. Read the original before you rely on it for a contract or an audit.
+
+The dates and lists are in [docs/rules.js](docs/rules.js). Several leads came from the [PQC Migration Kit](https://github.com/anshug/pqc-migration-kit) by Anshu Gupta.

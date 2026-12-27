@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'">
 <title>Quantum Preflight: find the encryption you need to replace</title>
 <meta name="description" content="Checks code, keys, libraries and servers for cryptography that quantum computers threaten, along with known flaws, secrets and unsafe settings. Free and open source.">
 <meta name="theme-color" content="#0e4534">
@@ -19,8 +19,8 @@
     <button type="button" class="menu" aria-expanded="false" aria-controls="nav" hidden>Menu</button>
     <nav id="nav" aria-label="Main">
       <a href="#coverage">Coverage</a>
+      <a href="#comply">Compliance</a>
       <a href="#policy">Release policy</a>
-      <a href="#reporting">Reporting</a>
       <a href="https://github.com/epiphany/quantum-preflight#readme">Docs</a>
       <a href="https://github.com/epiphany/quantum-preflight">GitHub</a>
       <a class="button solid" href="#check">Scan a repository</a>
@@ -78,7 +78,7 @@
             <button type="submit" class="button solid">Scan repository</button>
           </div>
         </form>
-        <p class="small">Your browser downloads the files straight from GitHub, which limits how many scans you can run in an hour.</p>
+        <p class="small">Every file in the latest version is read, on your device. The public copy passes through this site on its way from GitHub to you, and nothing is kept.</p>
         <div id="repo-result" aria-live="polite"></div>
       </div>
       <div role="tabpanel" id="panel-paste" aria-labelledby="tab-paste" hidden>
@@ -147,6 +147,24 @@
   <p class="after">Still migrating? <a href="https://github.com/epiphany/quantum-preflight#cryptolock">crypto.lock</a> records what is left, with a reason and a date for each use. New quantum-vulnerable cryptography, or protection taken away, stops the release at any level.</p>
 </section>
 
+<section class="wrap block" id="comply">
+  <h2>See what your rulebook still asks for</h2>
+  <p class="intro">Name the rules you answer to. <code>comply</code> compares them with your code, then lists what to change, how, by when, and what counts as proof.</p>
+  <table>
+    <thead><tr><th scope="col">Rulebook</th><th scope="col">What goes first</th><th scope="col">Everything else</th></tr></thead>
+    <tbody>
+      <tr><td>NIST IR 8547</td><td>Deprecated after 2030</td><td>Disallowed after 2035</td></tr>
+      <tr><td>US federal</td><td>High-value systems: key exchange by the end of 2030, signatures by the end of 2031</td><td>The rest by 2035</td></tr>
+      <tr><td>NSA CNSA 2.0</td><td>New purchases from January 1, 2027. Only ML-KEM-1024 and ML-DSA-87 count</td><td>Old equipment out by the end of 2030</td></tr>
+      <tr><td>Canada</td><td>High-priority government systems by the end of 2031</td><td>The rest by 2035</td></tr>
+      <tr><td>United Kingdom</td><td>A plan by 2028, the most urgent work by 2031</td><td>The rest by 2035</td></tr>
+      <tr><td>European Union</td><td>High-risk uses by the end of 2030</td><td>The rest by 2035, where possible</td></tr>
+      <tr><td>Australia</td><td>All classical public-key cryptography by the end of 2030</td><td>The same date</td></tr>
+    </tbody>
+  </table>
+  <p class="after">Code is only part of it. The plan also lists what no scan can see, such as suppliers, archives and devices, and gives each a proof to collect. <a href="https://github.com/epiphany/quantum-preflight#compliance">How to run it</a></p>
+</section>
+
 <section class="wrap block split" id="seal">
   <div>
     <h2>Seal the code that passed</h2>
@@ -195,7 +213,7 @@ before release</b></code></pre>
     <h2>Plan around the dates</h2>
     <ol class="timeline">
       <li><h3>Now</h3><p>Traffic recorded today can be kept and opened later.</p></li>
-      <li><h3>After 2030</h3><p>NIST’s current plan deprecates common RSA and elliptic-curve strengths.</p></li>
+      <li><h3>After 2030</h3><p>NIST’s current plan deprecates RSA and elliptic curves at every strength.</p></li>
       <li><h3>After 2035</h3><p>The same plan disallows RSA and elliptic curves.</p></li>
     </ol>
     <p class="small">In December 2026 NIST said a <a href="https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security">faster timeline</a> is coming, so treat these as the latest dates.</p>
@@ -208,6 +226,11 @@ before release</b></code></pre>
         <select id="policy-dates">
           <option value="nist">NIST: everything by the end of 2035</option>
           <option value="us-federal">US federal high-value systems: 2030 and 2031</option>
+          <option value="cnsa-2.0">NSA CNSA 2.0: 2030</option>
+          <option value="canada">Canada, high-priority systems: 2031</option>
+          <option value="uk">United Kingdom, highest priority: 2031</option>
+          <option value="eu">European Union, high-risk uses: 2030</option>
+          <option value="australia">Australia: 2030</option>
         </select>
       </div>
       <div class="answer" aria-live="polite">
@@ -236,10 +259,10 @@ before release</b></code></pre>
     </div>
     <div class="commands">
       <h3>On your computer, with Node 22 or newer</h3>
-      <pre class="terminal" tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.8.0 check .</code></pre>
+      <pre class="terminal" tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.9.0 check .</code></pre>
       <h3>In GitHub Actions</h3>
       <pre class="terminal" tabindex="0"><code>- uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@v0.8.0
+- uses: epiphany/quantum-preflight@v0.9.0
   with:
     fail-on: broken
     advisories: true</code></pre>
@@ -253,9 +276,9 @@ before release</b></code></pre>
   <div class="wrap">
     <div>
       <p class="brand"><svg class="mark" viewBox="84 20 38 29" aria-hidden="true"><path class="o" d="M84 40.4l8.4 8.3h11.8l1-1-3.7-3.7h-7.2l-5.5-5.6v-7.8l5.5-5.6h7.9l5.6 5.6v7.1l1.3 1.4 3.4-3.4v-7.1l-8.3-8.4H92.4L84 28.6z"/><path class="c" d="M109.2 48.7l12.6-12.6-3.4-3.4-9.2 9.3-7.8-7.7-3.3 3.4z"/></svg>Quantum Preflight</p>
-      <p>Open-source checks for post-quantum readiness and release safety. MIT license. Quantum Preflight 0.8.0.</p>
+      <p>Open-source checks for post-quantum readiness and release safety. MIT license. Quantum Preflight 0.9.0.</p>
     </div>
-    <div><h2>Product</h2><a href="#coverage">Coverage</a><a href="#policy">Release policy</a><a href="#seal">The seal</a><a href="#reporting">Reporting</a></div>
+    <div><h2>Product</h2><a href="#coverage">Coverage</a><a href="#comply">Compliance</a><a href="#policy">Release policy</a><a href="#seal">The seal</a><a href="#reporting">Reporting</a></div>
     <div><h2>Project</h2><a href="https://github.com/epiphany/quantum-preflight">GitHub</a><a href="https://github.com/epiphany/quantum-preflight/blob/main/KNOWLEDGE.md">Sources behind the advice</a><a href="https://github.com/epiphany/quantum-preflight/blob/main/SECURITY.md">Report a security problem</a></div>
   </div>
 </footer>

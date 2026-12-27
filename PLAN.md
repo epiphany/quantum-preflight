@@ -18,10 +18,12 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 ## Design
 - `docs/core.js`: one analysis engine shared by the web page and the command line.
 - `docs/keyfile.js`: reads binary key files for both. `src/keyfile.js` adds Node's hashing to it.
-- `docs/`: static site. No server, accounts, tracking or uploads.
+- `docs/`: static site. No accounts, tracking or uploads. `worker/index.js` passes public repositories through from GitHub and keeps nothing.
 - `docs/lock.js`: `crypto.lock` rules and the CycloneDX export. `src/signature.js` signs and verifies with ssh-keygen.
 - `docs/libraries.js`: finds known cryptography libraries in dependency lists.
 - `src/advisories.js`: looks up known flaws at OSV.dev, only when asked. `src/seal.js` fingerprints, signs and verifies the code that passed, with Node's own cryptography.
+- `docs/rules.js`: what each authority asks for, by when. `src/comply.js` compares a scan with it, and `src/kit.js` writes the plan.
+- `docs/tar.js`: reads a repository archive as it downloads, so the web page can scan all of it.
 - `src/repo.js`: reads every text and key file in a folder or GitHub repository. It never runs anything from it.
 - `src/tls.js`: offers one key-exchange group with no key share and reads which group the server asks for. No cryptography is implemented.
 - No third-party packages, so there is little to audit.
@@ -40,8 +42,9 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 | 0.6 Lockfile | Dec 2026 | `crypto.lock`, signatures, binary key files, history scan, CycloneDX export | Code public, tests passing |
 | 0.7 Libraries | Dec 2026 | Cryptography libraries in dependency lists, automatic releases | Code public, tests passing |
 | 0.8 Flaws and seals | Dec 2026 | Known flaws, sealed releases, new website | Code public, tests passing |
-| 0.9 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
-| 0.10 Specification | Apr 2027 | Lock and seal formats published as a specification | Used in 5 outside repositories |
+| 0.9 Compliance | Dec 2026 | Rulebooks, a plan with owners and evidence, whole-repository scans on the web | Code public, tests passing |
+| 0.10 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
+| 0.11 Specification | Apr 2027 | Lock and seal formats published as a specification | Used in 5 outside repositories |
 | 1.0 Trust | Sep 2027 | Outside review of the findings, accessibility audit | Review published |
 
 ## Earning recognition
@@ -62,7 +65,7 @@ Outside bug reports, contributors and sites that link to it. Stars matter less. 
 | Wrong or outdated advice | Cite NIST and browser vendors; review each quarter |
 | Crowded field | Stay focused on non-experts |
 | Misuse of the site check | One server at a time, a few connections, permission notice |
-| Maintainer time | Small scope, no servers to run |
+| Maintainer time | Small scope, one tiny pass-through to run |
 
 ## Sources
 - [NIST post-quantum cryptography](https://csrc.nist.gov/projects/post-quantum-cryptography)

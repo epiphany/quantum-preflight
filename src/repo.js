@@ -16,8 +16,8 @@ const MAX_BYTES = 1_000_000;
 const MAX_LIST_BYTES = 30_000_000;
 const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
-// Pass an empty list as "dependencies" to have it filled with every package the project lists.
-export function scanDirectory(root, { useIgnores = true, dependencies = null } = {}) {
+// Pass an empty list as "dependencies" to have it filled with every package the project lists. "onFile" sees every text file that is read.
+export function scanDirectory(root, { useIgnores = true, dependencies = null, onFile = () => {} } = {}) {
   const findings = [];
   const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0, silencedLines: 0, ignorePatterns: [] };
   let ignored = () => false;
@@ -80,6 +80,7 @@ export function scanDirectory(root, { useIgnores = true, dependencies = null } =
     stats.scanned++;
     if (skip) stats.ignoredFiles++;
     if (keys) return;
+    onFile(file, text);
     if (useIgnores) stats.silencedLines += text.split(IGNORE_MARK).length - 1;
     else text = text.replaceAll(IGNORE_MARK, '');
     findings.push(...scanFile(file, text, skip));

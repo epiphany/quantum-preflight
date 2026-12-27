@@ -1,16 +1,14 @@
 // crypto.lock: a committed record of the cryptography a project uses, with a date on everything that has to go.
 // It covers quantum risk only. It never excuses a secret or something that is broken today.
 import { counts } from './report.js';
+import { POLICIES } from './rules.js';
+
+export { POLICIES };
 
 export const LOCK_FILE = 'crypto.lock';
 // An exception is a plan with a date. A year is long enough to make one and short enough to be asked again.
 const MAX_EXCEPTION_DAYS = 366;
 const DAY = 86_400_000;
-// Dates by which each kind has to be gone. Sources are in KNOWLEDGE.md. Anyone can write earlier ones in the lock.
-export const POLICIES = {
-  nist: { exchangeBy: '2035-12-31', signatureBy: '2035-12-31' },
-  'us-federal': { exchangeBy: '2030-12-31', signatureBy: '2031-12-31' },
-};
 
 const day = (date) => date.toISOString().slice(0, 10);
 const isDay = (text) => typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) && day(new Date(text)) === text;

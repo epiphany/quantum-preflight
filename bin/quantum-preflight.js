@@ -15,12 +15,19 @@ import { toSarif } from '../src/sarif.js';
 import { checkSite } from '../src/site.js';
 import { scanDirectory, scanRepository } from '../src/repo.js';
 import { blockers, installHook } from '../src/gate.js';
+import { assess } from '../src/comply.js';
+import { writePlan } from '../src/kit.js';
+import { RULEBOOKS } from '../docs/rules.js';
 
 const USAGE = `Quantum Preflight: is your encryption ready for quantum computers?
 
   Before you deploy:
   quantum-preflight check [folder]         (exit 1 stops the release)
   quantum-preflight install-hook           (run that check before every git push)
+
+  What is left to do for a post-quantum rulebook, how, and by when:
+  quantum-preflight comply [folder] --for cnsa-2.0 [--out pqc-plan]    (or owner/name)
+  rulebooks: ${Object.keys(RULEBOOKS).join(', ')}
 
   Known flaws and malicious packages, looked up at osv.dev (sends package names and versions there):
   quantum-preflight check [folder] --advisories
@@ -43,7 +50,10 @@ const USAGE = `Quantum Preflight: is your encryption ready for quantum computers
   quantum-preflight file server.crt keystore.p12 id_ed25519.pub nginx.conf
 
   --fail-on L  with check: secrets, broken (default), warning or quantum
-  --dates D    with lock: nist (default, 2035) or us-federal (2030 and 2031)
+  --dates D    with lock: whose dates to use, from the rulebooks above (default: nist, 2035)
+  --secret-for N  with lock or comply: how many years your data must stay secret
+  --priority P    with comply: high (default) or rest, where a rulebook lets less important systems wait
+  --out DIR       with comply: write the plan and two spreadsheets there. What you fill in is kept
   --signers F  with check: who may sign crypto.lock (default: crypto.signers in the folder)
   --offline  with seal: leave out the osv.dev lookup, and say so in the seal
   --public-key F, --signers F  with verify: who must have signed the seal
@@ -216,11 +226,54 @@ function history(target, values) {
   return solid.length ? 1 : 0;
 }
 
+function yearsFrom(values) {
+  if (values['secret-for'] === undefined) return undefined;
+  const years = Number(values['secret-for']);
+  if (!(values['secret-for'].trim() && years >= 0 && years <= 100)) throw new Error('--secret-for needs a number of years from 0 to 100');
+  return years;
+}
+
+const HEADINGS = { overdue: 'DO NOW', todo: 'TO DO', confirm: 'CONFIRM', clear: 'CLEAR' };
+function comply(target, values) {
+  const rule = values.for ?? 'nist';
+  if (!Object.hasOwn(RULEBOOKS, rule)) throw new Error(`--for must be one of: ${Object.keys(RULEBOOKS).join(', ')}`);
+  if (![undefined, 'high', 'rest'].includes(values.priority)) throw new Error('--priority must be high or rest');
+  const secretForYears = yearsFrom(values);
+  let lock = null;
+  let gate = false;
+  const report = scanRepository(target, { useIgnores: !values['no-ignore'], onFile: (file, text) => {
+    if (file === LOCK_FILE) lock = parseLock(text);
+    if (/^(?:\.github\/workflows\/[^/]+|\.gitlab-ci\.yml|\.circleci\/config\.yml|azure-pipelines\.yml|bitbucket-pipelines\.yml|Jenkinsfile)$/.test(file) && /quantum-preflight/.test(text)) gate = true;
+  } });
+  if (!report.scanned) throw new Error(`no readable files in ${target}, so nothing was checked`);
+  const result = assess(report, { rule, high: values.priority !== 'rest', lock, secretForYears, gate });
+  const open = result.actions.filter((a) => ['overdue', 'todo'].includes(a.state));
+  const confirm = result.actions.filter((a) => a.state === 'confirm');
+  const name = existsSync(target) ? basename(resolve(target)) : report.target;
+  const written = values.out ? writePlan(values.out, result, report, { lock, target: name }) : null;
+  if (values.json) console.log(JSON.stringify({ target: name, open: open.length, toConfirm: confirm.length, ...result }, null, 2));
+  else {
+    console.log(`\n${result.name}\n${result.who}.${result.note ? ` ${result.note}` : ''}\n`);
+    for (const m of result.milestones) console.log(`  ${m.date}${m.past ? ' (passed)' : ''}: ${m.text}`);
+    console.log('');
+    for (const a of result.actions.filter((x) => x.state !== 'confirm')) {
+      console.log(`  [${HEADINGS[a.state]}] ${clean(a.title)}${a.state === 'todo' ? `, by ${a.due}` : ''}`);
+      if (a.why) console.log(`      ${clean(a.why)}`);
+      for (const w of a.where.slice(0, 5)) console.log(`      ${clean(w)}`);
+      if (a.where.length > 5) console.log(`      and ${a.where.length - 5} more`);
+      for (const h of a.how) console.log(`      Fix: ${clean(h)}`);
+    }
+    console.log(`\n${open.length ? `${open.length} to do in the code and its pipeline` : 'Nothing left to do in the code'}, and ${confirm.length} to confirm yourself, because a scan cannot see them:`);
+    for (const a of confirm) console.log(`  ${clean(a.title)}`);
+    console.log(written ? `\nWrote the plan to ${clean(values.out)}: README.md, actions.csv and inventory.csv` : '\nWrite it all down, with steps and proof for each: add --out pqc-plan');
+  }
+  return values.strict && open.length ? 1 : 0;
+}
+
 function writeLock(folder, values) {
   const path = join(folder, LOCK_FILE);
   const old = existsSync(path) ? parseLock(readFileSync(path, 'utf8')) : null;
-  const years = values['secret-for'] === undefined ? undefined : Number(values['secret-for']);
-  if (years !== undefined && !(values['secret-for'].trim() && years >= 0 && years <= 100)) throw new Error('--secret-for needs a number of years from 0 to 100');
+  const years = yearsFrom(values);
   if (values.dates !== undefined && !Object.hasOwn(POLICIES, values.dates)) throw new Error(`--dates must be one of: ${Object.keys(POLICIES).join(', ')}`);
   const report = scanDirectory(folder);
   if (!report.scanned) throw new Error(`no readable files in ${folder}, so there is nothing to record`);
@@ -245,7 +298,7 @@ function writeSarif(path, reports) {
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, 'secret-for': { type: 'string' }, signers: { type: 'string' }, key: { type: 'string' }, dates: { type: 'string' }, advisories: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-key': { type: 'string' }, 'max-age': { type: 'string' }, help: { type: 'boolean', short: 'h' } },
+    options: { json: { type: 'boolean' }, strict: { type: 'boolean' }, sarif: { type: 'string' }, 'no-ignore': { type: 'boolean' }, 'fail-on': { type: 'string' }, 'secret-for': { type: 'string' }, signers: { type: 'string' }, key: { type: 'string' }, dates: { type: 'string' }, advisories: { type: 'boolean' }, offline: { type: 'boolean' }, 'public-key': { type: 'string' }, 'max-age': { type: 'string' }, for: { type: 'string' }, priority: { type: 'string' }, out: { type: 'string' }, help: { type: 'boolean', short: 'h' } },
   });
   const [command, ...targets] = positionals;
   if (!values.help && command === 'install-hook') {
@@ -253,6 +306,7 @@ async function main() {
     return 0;
   }
   if (!values.help && command === 'check') return check(targets[0] ?? '.', values);
+  if (!values.help && command === 'comply') return comply(targets[0] ?? '.', values);
   if (!values.help && command === 'audit') return audit(targets[0] ?? '.', values);
   if (!values.help && command === 'seal') return seal(targets[0] ?? '.', values);
   if (!values.help && command === 'verify') return verifySeal(targets[0] ?? '.', values);

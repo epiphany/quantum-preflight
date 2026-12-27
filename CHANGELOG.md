@@ -2,6 +2,17 @@
 
 A version is published when it reaches main. Each one needs a section here, which becomes its release notes.
 
+## 0.9.0
+
+**It now shows what your rulebook still asks for, and the website scans the whole repository.**
+
+- `comply` compares your code with the rules of NIST, the US government, the NSA, Canada, the UK, the EU or Australia. It lists what to change, how, by when, and what would prove it.
+- `comply --out` writes a plan and two spreadsheets. Owners, progress and evidence you add are kept when you run it again.
+- It says when a post-quantum algorithm is not on your rulebook's list, for example ML-KEM-768 under CNSA 2.0.
+- `lock --dates` accepts every rulebook.
+- The website reads every file the command line reads. It used to stop at 300.
+- Warns that Windows drops P-256 root certificates on February 23, 2027, before the browsers do.
+
 ## 0.8.0
 
 **It now finds flawed libraries, and seals the code that passed.**

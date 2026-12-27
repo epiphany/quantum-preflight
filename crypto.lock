@@ -7,6 +7,12 @@
   },
   "uses": [
     {
+      "file": "src/kit.js",
+      "use": "NIST post-quantum algorithm",
+      "kind": "post-quantum",
+      "count": 1
+    },
+    {
       "file": "src/seal.js",
       "use": "NIST post-quantum algorithm",
       "kind": "post-quantum",
@@ -21,13 +27,15 @@
   ],
   "libraries": [],
   "silenced": {
-    "marks": 9,
+    "marks": 10,
     "patterns": [
       "docs/app.js",
       "docs/core.js",
       "docs/index.html",
       "docs/libraries.js",
-      "src/ssh.js"
+      "src/ssh.js",
+      "src/comply.js",
+      "docs/rules.js"
     ]
   }
 }

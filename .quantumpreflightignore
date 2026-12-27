@@ -4,3 +4,5 @@ docs/core.js
 docs/index.html
 docs/libraries.js
 src/ssh.js
+src/comply.js
+docs/rules.js

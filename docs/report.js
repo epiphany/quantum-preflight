@@ -6,7 +6,7 @@ import { securityFindings } from './security.js';
 export const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'target', '.venv', 'venv', '__pycache__']);
 export const IGNORE_FILE = '.quantumpreflightignore';
 // Prose and lock files mention algorithms without using them. Private keys are still reported there.
-const PROSE = /\.(?:md|markdown|rst|adoc|lock|txt)$|(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|go\.sum|LICENSE)$/i;
+const PROSE = /\.(?:md|markdown|rst|adoc|lock|txt|csv)$|(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|go\.sum|LICENSE)$/i;
 const TEST = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|testdata|examples?)\/|[._-](?:test|spec)\.[a-z]+$/i;
 
 export const ignoreLines = (text) => text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));

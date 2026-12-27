@@ -312,7 +312,7 @@ export function analyzeCertificate(der, { label = 'Certificate', now = new Date(
 
   if (isCA && key.curve === 'P-256') {
     out.push(finding('broken', `${label} is a P-256 certificate authority: Chrome deadline`,
-      'Chrome says that from March 15, 2027 it will show a warning page for publicly trusted chains that use a P-256 CA key. Private company CAs are not affected.',
+      'Chrome says that from March 15, 2027 it will show a warning page for publicly trusted chains that use a P-256 CA key. Windows drops P-256 root certificates earlier, on February 23, 2027. Private company CAs are not affected.',
       'Ask your certificate provider or host for a chain without a P-256 CA.'));
   }
   if (!isCA && !selfSigned && signature === '1.2.840.10045.4.3.2') {
@@ -446,10 +446,11 @@ export { IGNORE_MARK };
 
 function scanText(text, filename) {
   const hits = new Map();
-  const add = (status, title, fix, confidence, line) => {
+  const add = (status, title, fix, confidence, line, name) => {
     const key = `${title}|${confidence}`;
-    const hit = hits.get(key) ?? { status, title, fix, confidence, lines: new Set() };
+    const hit = hits.get(key) ?? { status, title, fix, confidence, lines: new Set(), names: new Set() };
     hit.lines.add(line);
+    if (name) hit.names.add(name);
     hits.set(key, hit);
   };
   const original = text.split('\n');
@@ -460,7 +461,7 @@ function scanText(text, filename) {
   function scanLine(raw, i) {
     let line = raw;
     for (const [pattern, title] of SAFE_RULES) {
-      line = line.replace(pattern, () => { add('safe', title, '', 'high', i + 1); return ' '; });
+      line = line.replace(pattern, (name) => { add('safe', title, '', 'high', i + 1, name); return ' '; });
     }
     // "!TLSv1" and "-RC4" switch things off, so they are not findings.
     line = line.replace(/(^|[\s:,])[!-][A-Za-z0-9.+_-]+/g, (all, before) => (/^\s*-(?:newkey|t)$/.test(all) ? all : `${before} `));
@@ -479,11 +480,11 @@ function scanText(text, filename) {
       else if (rule.mention.test(line)) add(rule.status, rule.title, rule.fix, 'low', i + 1);
     }
   }
-  return [...hits.values()].map(({ status, title, fix, confidence, lines }) => {
+  return [...hits.values()].map(({ status, title, fix, confidence, lines, names }) => {
     const list = [...lines];
     const where = `Line${list.length > 1 ? 's' : ''} ${list.slice(0, 10).join(', ')}${list.length > 10 ? ' and more' : ''}.`;
     const note = confidence === 'low' ? ' Only the name appears here, so check whether it is really used.' : '';
-    return { ...finding(status, title, where + note, fix), confidence, lines: list };
+    return { ...finding(status, title, where + note, fix), confidence, lines: list, ...(names.size ? { names: [...names].slice(0, 20) } : {}) };
   });
 }
 
