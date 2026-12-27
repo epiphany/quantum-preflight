@@ -330,6 +330,12 @@ function fromBase64(text) {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
+// Windows tools often save text as UTF-16, which would otherwise look like a binary file and be skipped.
+export function decodeText(bytes) {
+  const type = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  return new TextDecoder(type).decode(bytes);
+}
+
 function sshRsaBits(blob) {
   let at = 0;
   const next = () => {

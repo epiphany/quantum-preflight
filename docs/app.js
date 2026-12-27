@@ -1,4 +1,5 @@
-import { analyze } from './core.js';
+import { analyze, decodeText } from './core.js';
+import { POLICIES, deadline, formatLock, makeLock, toCbom } from './lock.js';
 import { openKeyFile } from './keyfile.js';
 import { summarise } from './report.js';
 import { scanGitHub } from './github.js';
@@ -6,6 +7,7 @@ import { scanGitHub } from './github.js';
 const input = document.getElementById('input');
 const result = document.getElementById('result');
 const repoResult = document.getElementById('repo-result');
+const VERSION = '0.6.0';
 const LABELS = { private: 'Stop', broken: 'Fix now', vulnerable: 'Replace', warning: 'Check', safe: 'Good', info: 'Note' };
 const SHOWN = 100;
 
@@ -35,6 +37,27 @@ function show(target, report, note = '') {
     target.append(card);
   }
   if (report.findings.length > SHOWN) target.append(element('p', `${report.findings.length - SHOWN} more findings not shown.`));
+}
+
+// Offers the results as files made on this device.
+function downloads(target, report) {
+  const save = (label, name, text) => {
+    const button = element('button', label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      const link = element('a');
+      link.href = URL.createObjectURL(new Blob([text()], { type: 'application/json' }));
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    });
+    return button;
+  };
+  const row = element('div', '', 'row');
+  // A lock made from part of a repository would leave the rest unrecorded.
+  if (!report.partial) row.append(save('Download crypto.lock', 'crypto.lock', () => formatLock(makeLock(report))));
+  row.append(save('Download inventory (CycloneDX)', 'cbom.json', () => JSON.stringify(toCbom(report, { name: report.name, version: VERSION }), null, 2)));
+  target.querySelector('.grade').after(row);
 }
 
 function run() {
@@ -85,7 +108,7 @@ document.getElementById('file').addEventListener('change', async (event) => {
     input.value = '';
     return show(result, summarise(keys.findings), file.name);
   }
-  input.value = new TextDecoder().decode(bytes);
+  input.value = decodeText(bytes);
   run();
 });
 
@@ -99,9 +122,50 @@ document.getElementById('repo-form').addEventListener('submit', async (event) =>
     const report = await scanGitHub(document.getElementById('repo').value, (done, total) => { status.textContent = `Reading files: ${done} of ${total}`; });
     const note = `${report.scanned} ${report.scanned === 1 ? 'file' : 'files'} read, ${report.notRead} not read, ${report.ignoredFiles} ignored.${report.partial ? ' This is a partial scan of a large repository. Use the command-line tool for all of it.' : ''}`;
     show(repoResult, report, note);
+    downloads(repoResult, report);
   } catch (error) {
     repoResult.replaceChildren(element('p', error instanceof TypeError ? 'Could not reach GitHub.' : error.message));
   } finally {
     button.disabled = false;
   }
 });
+
+// ---------- the date calculator ----------
+
+const years = document.getElementById('years');
+const policy = document.getElementById('policy');
+function showDate() {
+  const secretForYears = Number(years.value);
+  const span = `${secretForYears} ${secretForYears === 1 ? 'year' : 'years'}`;
+  document.getElementById('years-out').textContent = secretForYears ? span : 'no time at all';
+  const due = deadline('exchange', { ...POLICIES[policy.value], secretForYears });
+  const late = due < new Date().toISOString().slice(0, 10);
+  const written = new Date(due).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const big = document.getElementById('due');
+  big.textContent = written;
+  big.classList.toggle('late', late);
+  const end = POLICIES[policy.value].exchangeBy.slice(0, 4);
+  document.getElementById('due-text').textContent = late
+    ? `That was the last safe day to use a classical key exchange. Anything sent since has to stay secret past ${end}, and what protects it is not meant to last that long.`
+    : secretForYears
+      ? `The last safe day to use a classical key exchange. Whatever you send after it has to stay secret past ${end}.`
+      : `With nothing to keep secret afterwards, you have until the algorithms themselves are retired at the end of ${end}.`;
+}
+years.addEventListener('input', showDate);
+policy.addEventListener('change', showDate);
+showDate();
+
+// ---------- copy buttons ----------
+
+for (const pre of navigator.clipboard ? document.querySelectorAll('#setup pre') : []) {
+  const box = element('div', '', 'code');
+  const button = element('button', 'Copy');
+  button.type = 'button';
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(pre.textContent);
+    button.textContent = 'Copied';
+    setTimeout(() => { button.textContent = 'Copy'; }, 2000);
+  });
+  pre.replaceWith(box);
+  box.append(pre, button);
+}

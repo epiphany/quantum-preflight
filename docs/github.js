@@ -1,6 +1,8 @@
 // Scans a public GitHub repository from the browser.
+import { decodeText } from './core.js';
 import { KEY_FILE, notOpened, openKeyFile } from './keyfile.js';
-import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, scanKeyFile, summarise } from './report.js';
+import { IGNORE_MARK } from './security.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, summarise } from './report.js';
 
 const MAX_FILES = 300;
 const MAX_BYTES = 300_000;
@@ -35,7 +37,12 @@ export async function scanGitHub(address, progress = () => {}) {
   const readable = wanted.filter((e) => e.size <= MAX_BYTES).sort((a, b) => KEY_FILE.test(b.path) - KEY_FILE.test(a.path));
   const chosen = readable.slice(0, MAX_FILES);
   let ignored = () => false;
-  if (readable.some((e) => e.path === IGNORE_FILE)) ignored = ignoreMatcher(new TextDecoder().decode(await raw(IGNORE_FILE)));
+  let ignorePatterns = [];
+  if (readable.some((e) => e.path === IGNORE_FILE)) {
+    const text = decodeText(await raw(IGNORE_FILE));
+    ignored = ignoreMatcher(text);
+    ignorePatterns = ignoreLines(text);
+  }
 
   const findings = [];
   for (const { path } of wanted.filter((e) => e.size > MAX_BYTES && KEY_FILE.test(e.path))) {
@@ -43,27 +50,33 @@ export async function scanGitHub(address, progress = () => {}) {
   }
   let scanned = 0;
   let ignoredFiles = 0;
+  let silencedLines = 0;
+  let failed = 0;
   for (let i = 0; i < chosen.length; i += 8) {
     await Promise.all(chosen.slice(i, i + 8).map(async ({ path }) => {
       const skip = ignored(path);
       let bytes;
       try { bytes = await raw(path); } catch {
+        failed++;
         if (KEY_FILE.test(path)) findings.push(...scanKeyFile(path, [notOpened('It could not be downloaded.')], skip));
         return;
       }
       const keys = await openKeyFile(bytes, { filename: path });
       if (keys) findings.push(...scanKeyFile(path, keys.findings, skip));
-      if (keys ? !keys.read : bytes.includes(0)) return;
+      const text = keys ? '' : decodeText(bytes);
+      if (keys ? !keys.read : text.includes('\0')) return;
       scanned++;
       if (skip) ignoredFiles++;
-      if (!keys) findings.push(...scanFile(path, new TextDecoder().decode(bytes), skip));
+      if (keys) return;
+      silencedLines += text.split(IGNORE_MARK).length - 1;
+      findings.push(...scanFile(path, text, skip));
     }));
     progress(Math.min(i + 8, chosen.length), chosen.length);
   }
   return {
-    scanned, ignoredFiles,
+    scanned, ignoredFiles, silencedLines, ignorePatterns, name: `${owner}/${name}`,
     notRead: files.length - scanned,
-    partial: Boolean(listing.truncated) || readable.length > chosen.length,
+    partial: Boolean(listing.truncated) || readable.length > chosen.length || failed > 0,
     ...summarise(findings),
   };
 }

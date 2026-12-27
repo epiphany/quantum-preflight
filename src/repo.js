@@ -4,9 +4,10 @@ import { execFileSync } from 'node:child_process';
 import { lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import { decodeText } from '../docs/core.js';
 import { IGNORE_MARK } from '../docs/security.js';
 import { KEY_FILE, notOpened } from '../docs/keyfile.js';
-import { SKIP_DIRS, IGNORE_FILE, ignoreMatcher, scanFile, scanKeyFile, summarise } from '../docs/report.js';
+import { SKIP_DIRS, IGNORE_FILE, ignoreLines, ignoreMatcher, scanFile, scanKeyFile, summarise } from '../docs/report.js';
 import { openKeyFile } from './keyfile.js';
 
 const MAX_BYTES = 1_000_000;
@@ -14,11 +15,15 @@ const GITHUB = /^(?:https:\/\/github\.com\/|github:)?([A-Za-z0-9][A-Za-z0-9-]*)\
 
 export function scanDirectory(root, { useIgnores = true } = {}) {
   const findings = [];
-  const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0, silencedLines: 0 };
+  const stats = { scanned: 0, skippedFiles: 0, skippedFolders: 0, ignoredFiles: 0, silencedLines: 0, ignorePatterns: [] };
   let ignored = () => false;
   try {
     const path = join(root, IGNORE_FILE);
-    if (useIgnores && lstatSync(path).isFile()) ignored = ignoreMatcher(readFileSync(path, 'utf8'));
+    if (useIgnores && lstatSync(path).isFile()) {
+      const text = readFileSync(path, 'utf8');
+      ignored = ignoreMatcher(text);
+      stats.ignorePatterns = ignoreLines(text);
+    }
   } catch {
     // No ignore file.
   }
@@ -47,11 +52,11 @@ export function scanDirectory(root, { useIgnores = true } = {}) {
     }
     const keys = data ? openKeyFile(data, { filename: file }) : KEY_FILE.test(file) ? { read: false, findings: [notOpened(problem)] } : null;
     if (keys) findings.push(...scanKeyFile(file, keys.findings, skip));
-    if (keys ? !keys.read : !data || data.includes(0)) return void stats.skippedFiles++;
+    let text = data && !keys ? decodeText(data) : '';
+    if (keys ? !keys.read : !data || text.includes('\0')) return void stats.skippedFiles++;
     stats.scanned++;
     if (skip) stats.ignoredFiles++;
     if (keys) return;
-    let text = data.toString('utf8');
     if (useIgnores) stats.silencedLines += text.split(IGNORE_MARK).length - 1;
     else text = text.replaceAll(IGNORE_MARK, '');
     findings.push(...scanFile(file, text, skip));

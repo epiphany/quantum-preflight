@@ -8,8 +8,10 @@ export const IGNORE_FILE = '.quantumpreflightignore';
 const PROSE = /\.(?:md|markdown|rst|adoc|lock|txt)$|(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|go\.sum|LICENSE)$/i;
 const TEST = /(?:^|\/)(?:tests?|__tests__|spec|specs|fixtures?|testdata|examples?)\/|[._-](?:test|spec)\.[a-z]+$/i;
 
+export const ignoreLines = (text) => text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+
 export function ignoreMatcher(text = '') {
-  const patterns = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+  const patterns = ignoreLines(text)
     // Patterns come from the scanned repository, so keep them too simple to stall the scan.
     .filter((l) => l.length <= 200 && (l.match(/\*+/g) ?? []).length <= 4)
     .map((l) => {

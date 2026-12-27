@@ -4,130 +4,213 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'">
-<title>Quantum Preflight: check your encryption before quantum computers can</title>
-<meta name="description" content="A free, open-source check for quantum-vulnerable encryption and risky code. It runs in your browser.">
+<title>Quantum Preflight: a lockfile for your cryptography</title>
+<meta name="description" content="Records the cryptography your project uses, puts a date on what a quantum computer will break, and stops the build when it changes without a person's approval. Free and open source.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/b612-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#check">Skip to the checker</a>
+<a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <div class="wrap">
-    <a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">Quantum Preflight</a>
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="22" height="22">Quantum Preflight</a>
     <nav aria-label="Main">
-      <a href="#check">Check</a>
-      <a href="#actions">What to do</a>
-      <a href="#terminal">Before you deploy</a>
+      <a href="#lock">How it works</a>
+      <a href="#check">Scan</a>
+      <a href="#rules">Requirements</a>
       <a href="https://github.com/epiphany/quantum-preflight">GitHub</a>
+      <a class="button" href="#setup">Set it up</a>
     </nav>
   </div>
 </header>
 
-<main>
-<div class="wrap intro">
-  <div>
-    <h1>Check your encryption before quantum computers can</h1>
-    <p class="lead">Data copied today can be stored and opened later. Find out what in your keys, settings and code needs replacing.</p>
-    <p>Free and open source. What you paste or open stays on your device.</p>
+<main id="main">
+<section class="hero">
+  <div class="wrap split">
+    <div>
+      <h1>A lockfile for your cryptography</h1>
+      <p class="lead">You know which build of every npm package you shipped, down to the hash. Ask which key exchange went out with it, and who said that was fine.</p>
+      <p class="lead">Quiet.</p>
+      <p>Quantum Preflight writes it down, puts a date on whatever a quantum computer will break, and stops the build when somebody changes it. Somebody, or something.</p>
+      <p class="actions"><a class="button solid" href="#setup">Set it up</a> <a class="button" href="#check">Scan a repository</a></p>
+    </div>
+    <figure>
+      <pre tabindex="0"><code><span class="dim">$ quantum-preflight check .</span>
+  src/export.js: <b>New quantum-vulnerable cryptography: RSA</b>
+      It is not in crypto.lock.
+  src/tunnel.js: <b>Post-quantum protection was removed: Hybrid post-quantum key exchange</b>
+      The lock records 1 here. 1 is gone.
+  crypto.lock: <b>1 new silence mark</b>
+      The lock records 0. There are now 1.
+  crypto.lock: <b>crypto.lock is not signed by an allowed person</b>
+
+<strong>Quantum Preflight: STOPPED, 4 to fix before release</strong></code></pre>
+      <figcaption>A sample project after an unattended change. Suggested fixes are left out here.</figcaption>
+    </figure>
   </div>
-  <dl class="covers" aria-label="What gets checked">
-    <div><dt>Key exchange</dt><dd>TLS, SSH</dd></div>
-    <div><dt>Keys and certificates</dt><dd>RSA, ECC</dd></div>
-    <div><dt>Stored secrets</dt><dd>Tokens, private keys</dd></div>
-    <div><dt>Connections</dt><dd>Certificate checks</dd></div>
-    <div><dt>AI risks</dt><dd>Models, hidden text</dd></div>
-    <div><dt>Automation</dt><dd>GitHub workflows</dd></div>
-  </dl>
-</div>
+</section>
 
-<section class="tool" id="check" aria-label="Checker">
+<section class="dark" id="dates">
   <div class="wrap">
-    <div class="tabs" role="tablist" aria-label="What to check">
-      <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected="true">Paste or file</button>
-      <button type="button" role="tab" id="tab-repo" aria-controls="panel-repo" aria-selected="false" tabindex="-1">GitHub repository</button>
-    </div>
-
-    <div class="panel" role="tabpanel" id="panel-paste" aria-labelledby="tab-paste">
-      <label for="input">A certificate, a <strong>public</strong> key or server settings</label>
-      <textarea id="input" rows="9" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;ssh-ed25519 AAAA…&#10;ssl_protocols TLSv1.2 TLSv1.3;"></textarea>
-      <div class="row">
-        <button id="run" type="button" class="primary">Check it</button>
-        <button id="example" type="button">Try an example</button>
-        <label class="file">Or open a file <input id="file" type="file"></label>
+    <h2>Traffic copied tonight can wait</h2>
+    <p class="measure">Someone records it and puts it on a shelf. No alarm, nothing missing in the morning. They only have to be patient. So the date that matters is earlier than the one in the standards, by as long as your data has to stay secret.</p>
+    <div class="dates">
+      <div class="controls">
+        <label for="years">Your data must stay secret for <output id="years-out" for="years">10 years</output></label>
+        <input id="years" type="range" min="0" max="30" value="10">
+        <label for="policy">Dates to plan by</label>
+        <select id="policy">
+          <option value="nist">NIST: everything by the end of 2035</option>
+          <option value="us-federal">US federal high-value systems: 2030 and 2031</option>
+        </select>
       </div>
-      <div id="result" aria-live="polite"></div>
+      <div class="answer" aria-live="polite">
+        <p class="big" id="due"></p>
+        <p id="due-text"></p>
+      </div>
     </div>
+    <p class="small">These are policy dates, not a prediction of when a quantum computer arrives. They are about to move: on December 3, 2026 NIST said a <a href="https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security">more aggressive timeline</a> is coming soon. When it lands, you change two dates in the lock.</p>
+  </div>
+</section>
 
-    <div class="panel" role="tabpanel" id="panel-repo" aria-labelledby="tab-repo" hidden>
+<section class="wrap" id="lock">
+  <h2>What stops the build</h2>
+  <p class="measure"><code>crypto.lock</code> sits in your repository next to the other lockfile. Every quantum-vulnerable use is in it: the file, the count, the reason, the date. After that, these fail.</p>
+  <table class="stack">
+    <thead><tr><th>When this happens</th><th>What it takes to pass</th></tr></thead>
+    <tbody>
+      <tr><td>New RSA, elliptic-curve or Diffie-Hellman code appears</td><td>A post-quantum option, or a written reason in the lock</td></tr>
+      <tr><td>Post-quantum protection disappears</td><td>Put it back, or change the lock where a reviewer will see it</td></tr>
+      <tr><td>A date passes</td><td>Replace it, or set a new date no more than a year out</td></tr>
+      <tr><td>Somebody adds an ignore mark or an ignore pattern</td><td>Record it. Hiding a finding counts as a change</td></tr>
+      <tr><td>The lock changes without a signature</td><td>An SSH signature from a person on your list</td></tr>
+      <tr><td>A private key, a password or an API token is committed</td><td>Take it out. The lock never excuses this one</td></tr>
+    </tbody>
+  </table>
+  <div class="split even">
+    <div>
+      <h3>An agent can edit the file. It can’t sign for you.</h3>
+      <p>Coding agents are fast and agreeable, and when a check fails they will fix the check. Keep the signing key on a hardware token that wants a touch. The agent can write any reason it likes. It still needs your finger.</p>
+      <p class="small">Signing is optional. It is only as strong as the place you keep the key and the list of signers, so protect both with required reviews.</p>
+    </div>
+    <figure>
+      <pre tabindex="0"><code>{
+  "file": "src/partner-api.js",
+  "use": "Classical key exchange",
+  "kind": "exchange",
+  "count": 1,
+  "reason": "Their gateway has no ML-KEM yet. Ticket 4471.",
+  "until": "2027-09-30"
+}</code></pre>
+      <figcaption>One entry in <code>crypto.lock</code></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="tool" id="check" aria-labelledby="check-title">
+  <div class="wrap">
+    <h2 id="check-title">Scan something now</h2>
+    <p class="measure">It runs in this page. Files you open stay on your device, and there is no account.</p>
+    <div class="tabs" role="tablist" aria-label="What to scan">
+      <button type="button" role="tab" id="tab-repo" aria-controls="panel-repo" aria-selected="true">GitHub repository</button>
+      <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" aria-selected="false" tabindex="-1">File or text</button>
+    </div>
+    <div class="panel" role="tabpanel" id="panel-repo" aria-labelledby="tab-repo">
       <form id="repo-form">
         <label for="repo">Public repository</label>
         <div class="row">
           <input id="repo" type="text" placeholder="owner/name" autocapitalize="off" autocomplete="off" spellcheck="false">
-          <button type="submit" class="primary">Scan repository</button>
+          <button type="submit" class="solid">Scan repository</button>
         </div>
       </form>
-      <p class="small">Your browser downloads the files straight from GitHub. GitHub limits how many scans you can run in an hour.</p>
+      <p class="small">Your browser downloads the files straight from GitHub, which limits how many scans you can run in an hour.</p>
       <div id="repo-result" aria-live="polite"></div>
     </div>
+    <div class="panel" role="tabpanel" id="panel-paste" aria-labelledby="tab-paste" hidden>
+      <label for="input">A certificate, a <strong>public</strong> key, server settings or code</label>
+      <textarea id="input" rows="8" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----&#10;ssh-ed25519 AAAA…&#10;ssl_protocols TLSv1.2 TLSv1.3;"></textarea>
+      <div class="row">
+        <button id="run" type="button" class="solid">Scan text</button>
+        <button id="example" type="button">Use an example</button>
+        <label class="button file">Open a file<input id="file" type="file"></label>
+      </div>
+      <p class="small">Reads .pem, .der, .cer, .p12, .pfx, .jks, PGP and SSH public keys. An empty password is the only one it tries.</p>
+      <div id="result" aria-live="polite"></div>
+    </div>
   </div>
 </section>
 
-<section class="wrap" id="when">
-  <h2>When it matters</h2>
-  <ol class="timeline">
-    <li><strong>Now</strong> <span>Anyone recording encrypted traffic can keep it and try to open it later.</span></li>
-    <li><strong>After 2030</strong> <span>NIST’s current plan deprecates common RSA and elliptic-curve strengths.</span></li>
-    <li><strong>After 2035</strong> <span>The same plan disallows RSA and elliptic-curve cryptography.</span></li>
+<section class="wrap" id="rules">
+  <h2>Who is asking for this</h2>
+  <p class="measure">Four rulebooks want to know what cryptography you run, or have set the day it must be gone. The lock and its export give you a record to work from. They are not a certificate of compliance.</p>
+  <table class="stack">
+    <thead><tr><th>Rule</th><th>Applies to</th><th>What it says</th><th>What you get here</th></tr></thead>
+    <tbody>
+      <tr><td><a href="https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf">OMB M-26-15</a> and <a href="https://www.whitehouse.gov/wp-content/uploads/2026/06/eo-14412.pdf">EO 14412</a></td><td>US federal agencies</td><td>Post-quantum key establishment by the end of 2030 and signatures by the end of 2031, for high-value and high-impact systems</td><td><code>--dates us-federal</code> puts both dates in the build</td></tr>
+      <tr><td><a href="https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf">NIST IR 8547</a></td><td>Anyone following NIST standards</td><td>Quantum-vulnerable public-key algorithms deprecated after 2030, disallowed after 2035</td><td>The default dates in every lock</td></tr>
+      <tr><td><a href="https://www.nsa.gov/Portals/75/documents/CNSA%20Suite%20documents%2009-2026/CSI_CNSA_2.0_FAQ_.pdf">CNSA 2.0</a></td><td>US national security systems</td><td>New acquisitions compliant from January 1, 2027, unless noted otherwise</td><td>New classical cryptography stops the build</td></tr>
+      <tr><td>PCI DSS 12.3.3</td><td>Anyone handling card payments</td><td>An inventory of cipher suites and protocols, with purpose and location, reviewed at least yearly</td><td>A CycloneDX inventory of what is in your code, and exceptions that run out within a year</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="wrap" id="setup">
+  <h2>Set it up</h2>
+  <p class="measure">You need Node 22 or newer. There is nothing else to install, and it has no dependencies.</p>
+  <ol class="steps">
+    <li>
+      <h3>Write the lock</h3>
+      <p>Change 10 to the number of years your data has to stay secret.</p>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 lock --secret-for 10</code></pre>
+    </li>
+    <li>
+      <h3>Read what it found, then commit it</h3>
+      <p>Anything already past its date fails until you replace it or give it a new one. That first run can sting.</p>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 check .</code></pre>
+    </li>
+    <li>
+      <h3>Make it a required check</h3>
+      <p>Add this to a GitHub Actions job, then mark the job as required on your main branch.</p>
+      <pre tabindex="0"><code>- uses: actions/checkout@v4
+- uses: epiphany/quantum-preflight@v0.6.0
+  with:
+    fail-on: broken</code></pre>
+    </li>
   </ol>
-  <p class="small">In December 2026 NIST said a faster timeline is coming, so treat these as the latest dates, not the target.</p>
-</section>
-
-<section class="wrap" id="actions">
-  <h2>What to do</h2>
-  <div class="columns">
+  <p><a href="https://github.com/epiphany/quantum-preflight#check-before-you-deploy">GitLab, npm, git hooks and signing</a></p>
+  <div class="split even">
     <div>
-      <h3>Everyone</h3>
-      <ul>
-        <li>Keep your phone, computer and browser up to date. That is how most people will get post-quantum protection.</li>
-        <li>For private chats, pick an app that says it uses post-quantum encryption. Signal and Apple’s iMessage do on current versions.</li>
-        <li>Ignore anyone selling a “quantum-proof” gadget or asking for your passwords to “upgrade” you.</li>
-      </ul>
+      <h3>Export the inventory</h3>
+      <p>CycloneDX 1.6, the format inventory tools already read.</p>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 cbom . &gt; cbom.json</code></pre>
     </div>
     <div>
-      <h3>Small business</h3>
-      <ul>
-        <li>Ask your web host, payment provider and IT supplier: “When will you support post-quantum encryption?”</li>
-        <li>List the data that must stay secret for 10 years or more. Protect that first.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>Developers and admins</h3>
-      <ul>
-        <li>Turn on <code>X25519MLKEM768</code> for TLS, and a post-quantum key exchange for SSH.</li>
-        <li>Use the command-line tool to check a live website.</li>
-        <li>Run the scan on every pull request.</li>
-      </ul>
+      <h3>Check a live site</h3>
+      <p>See whether your own server offers post-quantum key exchange.</p>
+      <pre tabindex="0"><code>npx --yes github:epiphany/quantum-preflight#v0.6.0 site example.com</code></pre>
     </div>
   </div>
 </section>
 
-<section class="wrap" id="terminal">
-  <h2>Check before you deploy</h2>
-  <p>Run this in your project folder. It stops the release if it finds an exposed secret or something broken. Needs Node 22 or newer.</p>
-  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 check .</code></pre>
-  <p>To run it automatically before every git push:</p>
-  <pre><code>npx --yes github:epiphany/quantum-preflight install-hook</code></pre>
-  <p><a href="https://github.com/epiphany/quantum-preflight#check-before-you-deploy">Set it up in GitHub Actions, GitLab, npm and other pipelines</a></p>
-  <h3>Check a live website</h3>
-  <pre><code>npx --yes github:epiphany/quantum-preflight#v0.5.0 site example.com</code></pre>
+<section class="wrap split even" id="limits">
+  <div>
+    <h2>What it won’t catch</h2>
+    <p>It reads patterns in source files. A library that picks RSA for you, three layers down, can walk right past it. So can cryptography inside a compiled binary.</p>
+    <p>It is not an audit. A pass means nothing on its list was found. Keep code scanning, secret scanning and Dependabot running.</p>
+  </div>
+  <div>
+    <h2>If you don’t write code</h2>
+    <p>Keep your phone, computer and browser up to date. That is how the fix will reach you.</p>
+    <p>Ask your web host and your payment provider when they will support post-quantum encryption, and get the date in writing. Leave the “quantum-proof” gadgets on the shelf.</p>
+  </div>
 </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <p>This is a first check, not an audit. Finding nothing does not prove you are safe.</p>
-    <p>MIT license. <a href="https://github.com/epiphany/quantum-preflight/blob/main/KNOWLEDGE.md">Sources behind the advice</a>. <a href="https://github.com/epiphany/quantum-preflight/blob/main/SECURITY.md">Report a security problem</a>.</p>
+    <p>Quantum Preflight 0.6.0. MIT license.</p>
+    <p><a href="https://github.com/epiphany/quantum-preflight/blob/main/KNOWLEDGE.md">Sources</a> <a href="https://github.com/epiphany/quantum-preflight/blob/main/SECURITY.md">Report a security problem</a> <a href="https://github.com/epiphany/quantum-preflight">Source code</a></p>
   </div>
 </footer>
 <script type="module" src="app.js"></script>

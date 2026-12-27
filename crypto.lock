@@ -1,0 +1,25 @@
+{
+  "lockVersion": 1,
+  "policy": {
+    "secretForYears": 0,
+    "exchangeBy": "2035-12-31",
+    "signatureBy": "2035-12-31"
+  },
+  "uses": [
+    {
+      "file": "src/site.js",
+      "use": "Hybrid post-quantum key exchange",
+      "kind": "post-quantum",
+      "count": 1
+    }
+  ],
+  "silenced": {
+    "marks": 9,
+    "patterns": [
+      "docs/app.js",
+      "docs/core.js",
+      "docs/index.html",
+      "src/ssh.js"
+    ]
+  }
+}

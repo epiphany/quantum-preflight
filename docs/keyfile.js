@@ -1,6 +1,6 @@
 // Reads binary key files: DER certificates and keys, PKCS#12 (.p12, .pfx) and Java keystores (.jks).
 // Shared by the web page and the command line. Files are recognised by content, not by name.
-import { analyzeCertificate, bitLength, children, damaged, derProof, describeKey, finding, oid, rsaFinding, structureFindings } from './core.js';
+import { analyzeCertificate, bitLength, children, damaged, decodeText, derProof, describeKey, finding, oid, rsaFinding, structureFindings } from './core.js';
 
 // Files by these names are always accounted for, even when they cannot be read.
 export const KEY_FILE = /\.(?:der|cer|crt|p12|pfx|jks|jceks|bks|keystore|truststore|p8|pk8|p7b|p7c)$/i;
@@ -262,8 +262,9 @@ export function readKeyFile(bytes, { filename = '', now } = {}) {
     if (proof) return { read: true, findings: [damaged('key file', proof, '')] };
   }
   if (!named) return null;
-  if (bytes.includes(0)) return { read: false, findings: [notOpened('Its format is not one this tool knows.')] };
-  if (BINARY_ONLY.test(filename) && !new TextDecoder().decode(bytes).includes('-----BEGIN ')) {
+  const text = decodeText(bytes);
+  if (text.includes('\0')) return { read: false, findings: [notOpened('Its format is not one this tool knows.')] };
+  if (BINARY_ONLY.test(filename) && !text.includes('-----BEGIN ')) {
     return { read: false, findings: [notOpened('It holds something other than a key file, such as a Git LFS pointer.')] };
   }
   return null;

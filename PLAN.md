@@ -4,7 +4,7 @@
 Help anyone find out whether their encryption is ready for quantum computers, and what to do next, without needing to be a cryptographer.
 
 ## The gap
-Many post-quantum scanners already exist. Most are built for developers and security teams and report in their language. Quantum Preflight aims to be the one you can send to a parent, a shop owner or a town clerk: private, plain, free.
+Many post-quantum scanners already exist. Most are built for developers and security teams and report in their language. Several can also fail a build when something new appears. Quantum Preflight adds what they leave out: a date worked out from how long the data matters, a stop when protection is removed or findings are hidden, and a person's signature on every change. It stays private, plain and free.
 
 ## Who it helps
 | Person | Their question | What they get |
@@ -19,6 +19,7 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 - `docs/core.js`: one analysis engine shared by the web page and the command line.
 - `docs/keyfile.js`: reads binary key files for both. `src/keyfile.js` adds Node's hashing to it.
 - `docs/`: static site. No server, accounts, tracking or uploads.
+- `docs/lock.js`: `crypto.lock` rules and the CycloneDX export. `src/signature.js` signs and verifies with ssh-keygen.
 - `src/repo.js`: reads every text and key file in a folder or GitHub repository. It never runs anything from it.
 - `src/tls.js`: offers one key-exchange group with no key share and reads which group the server asks for. No cryptography is implemented.
 - No third-party packages, so there is little to audit.
@@ -34,8 +35,9 @@ Many post-quantum scanners already exist. Most are built for developers and secu
 |---|---|---|---|
 | 0.1 First release | Dec 2026 | Web check, repository scan, site check, file check, GitHub Action, tests | Code public, tests passing |
 | 0.2 Accuracy | Dec 2026 | Fewer false alarms, grades, SSH check, repository scan on the web, Security-tab results | Code public, tests passing |
-| 0.3 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
-| 0.4 Coverage | Apr 2027 | CycloneDX CBOM export, history scan | Used in 5 outside repositories |
+| 0.6 Lockfile | Dec 2026 | `crypto.lock`, signatures, binary key files, CycloneDX export | Code public, tests passing |
+| 0.7 Reach | Feb 2027 | Public website, one-page guide for small businesses, Chrome-deadline guide | 10 outside users report back |
+| 0.8 Coverage | Apr 2027 | History scan, lock format published as a specification | Used in 5 outside repositories |
 | 1.0 Trust | Sep 2027 | Outside review of the findings, accessibility audit | Review published |
 
 ## Earning recognition

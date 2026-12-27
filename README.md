@@ -2,9 +2,76 @@
 
 [quantumpreflight.com](https://quantumpreflight.com)
 
-**Will your locks hold against a quantum computer?** A free, private, plain-language check for encryption that a future quantum computer could break.
+**A lockfile for your cryptography.** It records the cryptography your project uses, puts a date on whatever a quantum computer will break, and stops the build when that changes without a person's approval.
 
-A large enough quantum computer could break RSA and elliptic-curve cryptography, which protect most websites, logins and software updates. No one knows when that will happen, but data copied today can be stored and opened later. NIST's current plan deprecates those algorithms after 2030 and disallows them after 2035, and in December 2026 it said a faster timeline is coming.
+A large enough quantum computer could break RSA and elliptic-curve cryptography, which protect most websites, logins and software updates. No one knows when that will happen, but data copied today can be stored and opened later. NIST deprecates those algorithms after 2030 and disallows them after 2035, and on December 3, 2026 it [said a more aggressive timeline is coming](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security).
+
+```sh
+npx --yes github:epiphany/quantum-preflight#v0.6.0 lock --secret-for 10   # writes crypto.lock
+npx --yes github:epiphany/quantum-preflight#v0.6.0 check .                # exit 1 stops the release
+```
+
+## crypto.lock
+
+Commit it. From then on `check` stops when:
+
+| What happened | What it takes to pass |
+|---|---|
+| New or additional quantum-vulnerable cryptography | A post-quantum option, or a reason written in the lock |
+| Post-quantum protection was removed | Put it back, or update the lock |
+| A date passed | Replace it, or set `until`, one year ahead at most |
+| New ignore marks or ignore patterns | Update the lock, so a reviewer sees it |
+| The lock was edited and not signed again (if you use signing) | A signature from someone on your list |
+
+Code that only moves to another file passes, and so does adding post-quantum cryptography. The lock never excuses a secret or something that is broken today.
+
+**How the date is worked out.** `--secret-for 10` says your data must stay secret for ten years. Traffic recorded on the last day a key exchange is allowed has to survive ten more, so the key exchange has to go ten years before the algorithm does. With the NIST dates that is December 31, 2025, which has passed: every classical key exchange stops the build until you replace it or give it an `until` date. Signatures cannot be broken in retrospect, so they keep the later date.
+
+**Which dates.** The default is NIST's 2035. `--dates us-federal` uses the end of 2030 for key exchange and 2031 for signatures. You can also write your own in the `policy` part of the lock.
+
+**An entry**, with the two fields people write:
+
+```json
+{
+  "file": "src/partner-api.js",
+  "use": "Classical key exchange",
+  "kind": "exchange",
+  "count": 1,
+  "reason": "Their gateway has no ML-KEM yet. Ticket 4471.",
+  "until": "2027-09-30"
+}
+```
+
+Run `lock` again after a change. It keeps the reasons already there and leaves new ones blank, and a blank reason stops the build.
+
+### Requiring a person's signature
+
+A coding agent can run `lock` and make up a reason. It cannot sign with a key it does not have. List who may approve changes in `crypto.signers`, one per line, as a name and an SSH public key:
+
+```
+alice@example.com ssh-ed25519 AAAA...
+```
+
+Ed25519 is itself quantum-vulnerable, so the list gets its own entry in the lock.
+
+Then, after reading the change:
+
+```sh
+npx --yes github:epiphany/quantum-preflight#v0.6.0 sign --key ~/.ssh/id_ed25519   # writes crypto.lock.sig
+```
+
+This is only as strong as what surrounds it:
+
+- Use a key that needs a touch (`ssh-keygen -t ed25519-sk`) or a passphrase. An agent running as you can use any key you can use without one.
+- Someone who can change `crypto.signers` or the workflow can switch the check off. Require review of both, for example with a `CODEOWNERS` file, and make the job a required check.
+
+### Inventory
+
+```sh
+npx --yes github:epiphany/quantum-preflight#v0.6.0 cbom . > cbom.json
+```
+
+This writes a cryptography bill of materials in CycloneDX 1.6, with every file and line. The web page can download one too.
 
 ## What it does
 
@@ -15,6 +82,7 @@ A large enough quantum computer could break RSA and elliptic-curve cryptography,
 | Binary key files: `.der`, `.cer`, `.p12`, `.pfx`, `.jks` | Yes | Yes |
 | SSH public keys | Yes | Yes |
 | Server settings and code snippets | Yes | Yes |
+| `crypto.lock` and CycloneDX inventory | Download | Yes |
 | Live website: post-quantum key exchange and certificate chain | No (browsers can't) | Yes |
 | SSH server: offered algorithms | No (browsers can't) | Yes |
 | Plain-language advice for people and small businesses | Yes | |
@@ -29,22 +97,22 @@ Also flags P-256 certificate authorities, which [Chrome plans to stop trusting](
 python3 -m http.server -d docs 8000   # then open http://localhost:8000
 ```
 
-**On the command line** (Node 20 or newer, no dependencies):
+**On the command line** (Node 22 or newer, no dependencies):
 
 ```sh
-npx github:epiphany/quantum-preflight#v0.5.0 repo owner/name    # a whole GitHub repository
-npx github:epiphany/quantum-preflight#v0.5.0 repo .             # the folder you are in
-npx github:epiphany/quantum-preflight#v0.5.0 site example.com
-npx github:epiphany/quantum-preflight#v0.5.0 ssh host.example.com
-npx github:epiphany/quantum-preflight#v0.5.0 file server.crt ~/.ssh/id_ed25519.pub
-npx github:epiphany/quantum-preflight#v0.5.0 site example.com --strict   # fail a CI job on confirmed problems
+npx github:epiphany/quantum-preflight#v0.6.0 repo owner/name    # a whole GitHub repository
+npx github:epiphany/quantum-preflight#v0.6.0 repo .             # the folder you are in
+npx github:epiphany/quantum-preflight#v0.6.0 site example.com
+npx github:epiphany/quantum-preflight#v0.6.0 ssh host.example.com
+npx github:epiphany/quantum-preflight#v0.6.0 file server.crt ~/.ssh/id_ed25519.pub
+npx github:epiphany/quantum-preflight#v0.6.0 site example.com --strict   # fail a CI job on confirmed problems
 ```
 
 **On every push,** add this to a workflow:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: epiphany/quantum-preflight@v0.5.0
+- uses: epiphany/quantum-preflight@v0.6.0
   with:
     strict: 'false'   # 'true' fails the job
     sarif: 'true'     # Security tab; the job needs: security-events: write
@@ -59,7 +127,7 @@ Only check servers you run or are allowed to test.
 Run this in your project folder. Exit code 0 means go, 1 means stop, 2 means the check could not run.
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
+npx --yes github:epiphany/quantum-preflight#v0.6.0 check .
 ```
 
 By default it stops on exposed secrets and things that are broken today. Use `--fail-on quantum` to also stop on quantum-vulnerable cryptography, or `--fail-on secrets` to stop on secrets only.
@@ -67,13 +135,13 @@ By default it stops on exposed secrets and things that are broken today. Use `--
 **Every git push** (on your own computer):
 
 ```sh
-npx --yes github:epiphany/quantum-preflight install-hook
+npx --yes github:epiphany/quantum-preflight#v0.6.0 install-hook
 ```
 
 **npm projects**, in `package.json`, so `npm run deploy` is checked first:
 
 ```json
-"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.5.0 check ." }
+"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.6.0 check ." }
 ```
 
 **GitHub Actions**, with your deploy job set to `needs: preflight`:
@@ -83,9 +151,10 @@ preflight:
   runs-on: ubuntu-latest
   steps:
     - uses: actions/checkout@v4
-    - uses: epiphany/quantum-preflight@v0.5.0
+    - uses: epiphany/quantum-preflight@v0.6.0
       with:
         fail-on: broken
+        # signers: path/to/list   # only if it is not crypto.signers
 ```
 
 **GitLab CI**:
@@ -95,7 +164,7 @@ preflight:
   image: node:22
   stage: test
   script:
-    - npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
+    - npx --yes github:epiphany/quantum-preflight#v0.6.0 check .
 ```
 
 **Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.
