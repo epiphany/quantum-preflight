@@ -58,7 +58,7 @@ Only check servers you run or are allowed to test.
 Run this in your project folder. Exit code 0 means go, 1 means stop, 2 means the check could not run.
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
+npx --yes github:epiphany/quantum-preflight check .
 ```
 
 By default it stops on exposed secrets and things that are broken today. Use `--fail-on quantum` to also stop on quantum-vulnerable cryptography, or `--fail-on secrets` to stop on secrets only.
@@ -66,13 +66,13 @@ By default it stops on exposed secrets and things that are broken today. Use `--
 **Every git push** (on your own computer):
 
 ```sh
-npx --yes github:epiphany/quantum-preflight#v0.5.0 install-hook
+npx --yes github:epiphany/quantum-preflight install-hook
 ```
 
 **npm projects**, in `package.json`, so `npm run deploy` is checked first:
 
 ```json
-"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight#v0.5.0 check ." }
+"scripts": { "predeploy": "npx --yes github:epiphany/quantum-preflight check ." }
 ```
 
 **GitHub Actions**, with your deploy job set to `needs: preflight`:
@@ -82,7 +82,7 @@ preflight:
   runs-on: ubuntu-latest
   steps:
     - uses: actions/checkout@v4
-    - uses: epiphany/quantum-preflight@v0.5.0
+    - uses: epiphany/quantum-preflight@main
       with:
         fail-on: broken
 ```
@@ -94,7 +94,7 @@ preflight:
   image: node:22
   stage: test
   script:
-    - npx --yes github:epiphany/quantum-preflight#v0.5.0 check .
+    - npx --yes github:epiphany/quantum-preflight check .
 ```
 
 **Any other host or pipeline**: put the check in front of your build or deploy command with `&&`.
